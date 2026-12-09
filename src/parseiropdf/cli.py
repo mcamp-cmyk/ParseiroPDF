@@ -1,0 +1,57 @@
+"""The command line: `parseiropdf <in.pdf> [-o out] [--to md|json] [--mode auto|document|tables] [--pages 1-3,7]`."""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from . import __version__
+from .api import FORMATS, MODES, ConversionError, convert, parse_pages
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="parseiropdf", description="Convert a PDF to Markdown or JSON, reading its tables as tables.")
+    parser.add_argument("input", type=Path, help="the PDF to read (a .docx is read as a document)")
+    parser.add_argument("-o", "--output", type=Path, help="write here; standard output when omitted")
+    parser.add_argument("--to", choices=FORMATS, help="md or json (default: json for an -o ending in .json, else md)")
+    parser.add_argument("--mode", choices=MODES, default="auto",
+                        help="document: headings, paragraphs and tagged or ruled tables; tables: each page's text "
+                             "lines and body tables; auto: document when it can read the file, else tables")
+    parser.add_argument("--pages", help="pages to read, such as 1-3,7 (default: all)")
+    parser.add_argument("--header-mm", type=float, metavar="MM",
+                        help="tables mode: the page body starts this far from the top when no header line is drawn "
+                             "(default 35)")
+    parser.add_argument("--footer-mm", type=float, metavar="MM",
+                        help="tables mode: the page body ends this far from the bottom when no footer line is drawn "
+                             "(default 20)")
+    parser.add_argument("--shading", action="store_true",
+                        help="document mode: a cell filled red or green is the cell's colour and its text is kept "
+                             "(by default such a fill marks the text deleted or inserted, and deleted text is left out)")
+    parser.add_argument("--version", action="version", version=f"parseiropdf {__version__}")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    to = args.to or ("json" if args.output is not None and args.output.suffix.lower() == ".json" else "md")
+    try:
+        parse_pages(args.pages)
+        text = convert(args.input, to=to, mode=args.mode, pages=args.pages, header_mm=args.header_mm,
+                       footer_mm=args.footer_mm, shading=args.shading)
+    except ValueError as exc:
+        parser.error(str(exc))
+    except ConversionError as exc:
+        print(f"parseiropdf: {exc}", file=sys.stderr)
+        return 1
+    if args.output is None:
+        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stdout.write(text)
+    else:
+        args.output.write_text(text, encoding="utf-8", newline="\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
