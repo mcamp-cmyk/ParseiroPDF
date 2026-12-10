@@ -164,7 +164,7 @@ def test_a_word_between_two_words_of_its_segment_under_two_headings_goes_with_th
     assert table.rows[1] == ["2", "Ines Ostrova", "Kell QQZ", "2:11.02"]
 
 
-# A tie in rule 5 goes to the left, as it did before a word stayed with its segment: kept on purpose. A generated
+# A tie in rule 5 goes to the left, on purpose. A generated
 # page cannot set two distances exactly equal (its positions are rounded to a thousandth of a point, then read
 # back in millimetres), so these set the words and the headings in whole millimetres, and place them directly.
 
@@ -611,7 +611,7 @@ def test_a_bold_row_whose_plain_number_is_set_a_little_lower_is_a_row_not_a_head
 
 
 def _lines_under(pdf: PdfSpec, top: float) -> list[str]:
-    """The text of each line the reader groups, and the comparison reads (message_content_check), under `top`."""
+    """The text of each line the reader groups under `top`."""
     lines = _body_lines(read_pdf(pdf.build()).pages[0], None)
     return [" ".join(w.text for w in line.words) for line in lines if line.bottom > top]
 
@@ -713,8 +713,7 @@ def _split_times(p, centred: bool = True) -> list[list[str]]:
 def test_a_label_in_a_centred_header_names_the_headings_set_under_it_beside_those_it_overlaps():
     """Headings centred on the header's height: the one-line headings lie half a line down, so S1 and S4, set on the
     lowest line with nothing over them, are each the lower portion of a heading whose upper part is the label beside
-    them. The label names all four; Gap, a heading of one line beside S4, keeps its own name. The old reader
-    named S2 alone ("Split Times S2", "S1", "S3", "S4")."""
+    them. The label names all four; Gap, a heading of one line beside S4, keeps its own name."""
     pdf = PdfSpec()
     rows = _split_times(page(pdf))
     [table] = tables(pdf)
@@ -735,9 +734,8 @@ def test_a_label_in_a_header_set_on_its_lowest_line_names_only_the_headings_it_o
 
 
 def test_a_label_narrower_than_the_gap_between_its_headings_names_the_two_beside_it():
-    """A centred header whose label, "Awards", is set between its two headings, Kind and Count, overlapping neither
-: it names both and is no column of its own. Event, a heading of one line, keeps its own name. The old reader
-    read "Kind", "Awards" and "Count", three columns."""
+    """A centred header whose label, "Awards", is set between its two headings, Kind and Count, overlapping
+    neither: it names both and is no column of its own. Event, a heading of one line, keeps its own name."""
     pdf = PdfSpec()
     p = page(pdf)
     p.text(35, 60, "Entry", 9, bold=True).text(124.5, 60, "Awards", 9, bold=True)
@@ -755,8 +753,7 @@ def test_a_label_narrower_than_the_gap_between_its_headings_names_the_two_beside
 
 
 def test_a_label_over_two_headings_of_a_two_line_header_names_both():
-    """A label set over two headings of the header row, overlapping each: it names both, its words first. The
-    old reader gave it to the one it overlaps most and read the other alone ("Season Plays", "Points")."""
+    """A label set over two headings of the header row, overlapping each: it names both, its words first."""
     pdf = PdfSpec()
     p = page(pdf)
     p.text(118, 60, "Season", 9, bold=True)
@@ -788,8 +785,7 @@ def _faults(p, underline: bool) -> list[list[str]]:
 
 
 def test_a_labels_underline_names_the_headings_under_it_that_it_does_not_overlap():
-    """The label's underline runs over "Against" and "For": it names both. The old reader gave it to the one
-    it overlaps and read "For" alone."""
+    """The label's underline runs over "Against" and "For": it names both."""
     pdf = PdfSpec()
     rows = _faults(page(pdf), underline=True)
     [table] = tables(pdf)
@@ -844,8 +840,7 @@ def _close(p, how: str) -> list[list[str]]:
 
 def test_headings_set_close_with_no_space_printed_between_them_are_two_columns():
     """"Pos" and "Partner" lie in one segment, 0.56 em apart with no space printed between them: two headings,
-    each a column, each row's rank and name in its own. The old reader read "Pos Partner", one column, its cells
-    "1 Alpha Partner"."""
+    each a column, each row's rank and name in its own."""
     pdf = PdfSpec()
     rows = _close(page(pdf), "moved")
     [table] = tables(pdf)
@@ -879,8 +874,7 @@ def _reach(p) -> list[list[str]]:
 
 def test_two_headings_set_close_over_a_heading_each_are_no_label():
     """"Reach" and "Personal", set close in one segment, over "cm" and "Best": cut apart, each names the heading
-    under it; read as one segment over two, they would be a label over both. The old reader named the one it
-    overlaps most, "Reach Personal Best", and read "cm" alone."""
+    under it; read as one segment over two, they would be a label over both."""
     pdf = PdfSpec()
     rows = _reach(page(pdf))
     [table] = tables(pdf)
@@ -891,8 +885,7 @@ def test_two_headings_set_close_over_a_heading_each_are_no_label():
 def test_two_lower_lines_of_headings_set_against_each_other_name_their_own_columns():
     """"Time" over "Ahead" and "Mean Rate" over "Pace (km/h)", each right-aligned in its cell, the lower lines set
     0.16 em apart with no space between them, read as one word "AheadPace": read as its two parts, each lower
-    line joins the heading over it. The old reader gave the word to the first column ("Time AheadPace") and named
-    the second "Mean Rate (km/h)"."""
+    line joins the heading over it."""
     pdf = PdfSpec()
     p = page(pdf)
     ahead = text_width_mm("Ahead", 9)
@@ -4624,8 +4617,7 @@ def _days(p, *, frame: bool = True, apart: float = 0.0, flush: bool = True, unde
 
 def test_a_bold_days_total_under_its_rows_is_a_row_of_the_table():
     """Each day's total, in bold, set directly under the day's rows, its label left of the first heading inside the
-    header's frame and its figure flush with the crowds above it: rows of the one table. The old reader read
-    each total as the header of a new table, of two columns, and the following rows under it."""
+    header's frame and its figure flush with the crowds above it: rows of the one table."""
     pdf = PdfSpec()
     rows = _days(page(pdf))
     [table] = tables(pdf)
@@ -4698,8 +4690,7 @@ def _riders(p, *, behind_x: float = 175, size: float = 9) -> list[list[str]]:
 def test_a_bold_value_flush_right_under_its_column_on_a_line_of_its_own_is_a_row():
     """Each rider's time behind, in bold, alone on the line under his, flush right under the finish times: a row of
     its own (rule 7), and the table goes on; so does a status set so under a line with no finish time, flush with
-    the column's values above it. The old reader ended the table at the first, as a bold line of one segment that
-    starts where no cell of the table starts."""
+    the column's values above it."""
     pdf = PdfSpec()
     rows = _riders(page(pdf))
     [table] = tables(pdf)

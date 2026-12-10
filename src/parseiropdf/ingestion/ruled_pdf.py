@@ -976,7 +976,7 @@ def _find_interrupted_borders(grid: _Grid, chars: list["_Char"]) -> None:
     padding is 2.45, a sub-table's `Value` measured from its column's
     line, and the row below sets its text 3.35 pt in, within ALIGN of it.
     The block holds there by 0.19 pt on the padding and 0.10 on ALIGN;
-    where it fails, the row splits as it did before the rule).
+    where it fails, the row splits).
     A column whose text is centred, or that holds none above or below,
     says nothing of where a cell's text starts, and the border is drawn
     through (a centred header label filling its cell, 1.9 pt

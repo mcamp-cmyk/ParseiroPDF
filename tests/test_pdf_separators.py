@@ -48,35 +48,35 @@ def _outside(doc) -> list[str]:
 
 # -- text drawn as images under invisible characters  ---------------------------
 
-def _scgen(**kw):
-    return [Run("AC", invisible=True, **kw), Run("GHJ", invisible=True, joined=True, **kw),
-            Run("@Widget", invisible=True, joined=True, **kw)]
+def _image_runs(**kw):
+    return [Run("Pa", invisible=True, **kw), Run("lle", invisible=True, joined=True, **kw),
+            Run("tRack", invisible=True, joined=True, **kw)]
 
 
 def test_invisible_runs_over_touching_images_are_one_word_in_the_tag_tree(tmp_path):
-    doc = _tag_tree(tmp_path, tagged_pdf([[["Component", "Opt", "Value"], ["Value", "Y", _scgen()]]],
+    doc = _tag_tree(tmp_path, tagged_pdf([[["Component", "Opt", "Value"], ["Value", "Y", _image_runs()]]],
                                          ruled=True))
-    assert _rows(doc)[1] == ["Value", "Y", "ACGHJ@Widget"]
+    assert _rows(doc)[1] == ["Value", "Y", "PalletRack"]
 
 
 def test_invisible_runs_over_touching_images_are_one_word_in_the_ruled_grid(tmp_path):
-    doc = _ruled_grid(tmp_path, tagged_pdf([[["Component", "Opt", "Value"], ["Value", "Y", _scgen()]]],
+    doc = _ruled_grid(tmp_path, tagged_pdf([[["Component", "Opt", "Value"], ["Value", "Y", _image_runs()]]],
                                            ruled=True))
-    assert _rows(doc)[1] == ["Value", "Y", "ACGHJ@Widget"]
+    assert _rows(doc)[1] == ["Value", "Y", "PalletRack"]
 
 
 def test_invisible_runs_whose_images_overlap_by_their_bleed_are_one_word(tmp_path):
     """Some producers' images reach some 5 pt past their words, over the next run."""
-    tagged, ruled = _both(tmp_path, tagged_pdf([[["Component", "Value"], ["Value", _scgen(bleed=5.0)]]],
+    tagged, ruled = _both(tmp_path, tagged_pdf([[["Component", "Value"], ["Value", _image_runs(bleed=5.0)]]],
                                                ruled=True))
-    assert _rows(tagged)[1] == _rows(ruled)[1] == ["Value", "ACGHJ@Widget"]
+    assert _rows(tagged)[1] == _rows(ruled)[1] == ["Value", "PalletRack"]
 
 
 def test_invisible_runs_whose_images_stand_apart_stay_two_words(tmp_path):
     """A word space the page draws (the images do not touch)."""
-    cell = [Run("ACGHJ@Widget", invisible=True), Run("Code", invisible=True)]
+    cell = [Run("PalletRack", invisible=True), Run("Code", invisible=True)]
     tagged, ruled = _both(tmp_path, tagged_pdf([[["Component", "Value"], ["Value", cell]]], ruled=True))
-    assert _rows(tagged)[1] == _rows(ruled)[1] == ["Value", "ACGHJ@Widget Code"]
+    assert _rows(tagged)[1] == _rows(ruled)[1] == ["Value", "PalletRack Code"]
 
 
 def test_a_space_drawn_as_a_text_object_of_its_own_between_overlapping_images_stays_a_space(tmp_path):
@@ -84,10 +84,10 @@ def test_a_space_drawn_as_a_text_object_of_its_own_between_overlapping_images_st
     text object holding only the space. Their images overlap (they bleed
     further than a space is wide) and PDFium drops the space's character;
     the space object says the words are two."""
-    cell = [Run("ACGHJ@Widget", invisible=True, bleed=5.0),
+    cell = [Run("PalletRack", invisible=True, bleed=5.0),
             Run("Code", invisible=True, blank_before=True, bleed=5.0)]
     tagged, ruled = _both(tmp_path, tagged_pdf([[["Component", "Value"], ["Value", cell]]], ruled=True))
-    assert _rows(tagged)[1] == _rows(ruled)[1] == ["Value", "ACGHJ@Widget Code"]
+    assert _rows(tagged)[1] == _rows(ruled)[1] == ["Value", "PalletRack Code"]
 
 
 def _past_the_border(dx: float):
@@ -188,18 +188,18 @@ def test_a_line_running_past_its_cell_s_inner_edge_by_more_than_a_character_stay
 
 def test_a_line_broken_where_there_is_room_left_stays_two_words(tmp_path):
     """Word broke the line at a space (24 pt of room is
-    left), though no space glyph is drawn there: KT@PRODUCTLINES / Id."""
-    tagged, ruled = _both(tmp_path, _wrapped("KT@PRODUCTLINES Id", 15, 24.0))
-    assert _rows(tagged)[1] == _rows(ruled)[1] == ["Code", "KT@PRODUCTLINES Id"]
+    left), though no space glyph is drawn there: CHARACTERISTICS / Id."""
+    tagged, ruled = _both(tmp_path, _wrapped("CHARACTERISTICS Id", 15, 24.0))
+    assert _rows(tagged)[1] == _rows(ruled)[1] == ["Code", "CHARACTERISTICS Id"]
 
 
 def test_a_code_and_a_word_broken_where_word_drew_no_space_stay_apart(tmp_path):
-    """Word broke `KT@PRODUCTLINES Id` at its space with
+    """Word broke `CHARACTERISTICS Id` at its space with
     less room left than the next character, and drew no space: the geometry
     is a broken word's, but a code in capitals does not go on in small
     letters."""
-    tagged, ruled = _both(tmp_path, _wrapped("KT@PRODUCTLINES Id", 15, 2.0))
-    assert _rows(tagged)[1] == _rows(ruled)[1] == ["Code", "KT@PRODUCTLINES Id"]
+    tagged, ruled = _both(tmp_path, _wrapped("CHARACTERISTICS Id", 15, 2.0))
+    assert _rows(tagged)[1] == _rows(ruled)[1] == ["Code", "CHARACTERISTICS Id"]
 
 
 def test_a_code_filling_its_cell_and_the_one_in_the_cell_below_stay_in_their_rows(tmp_path):
@@ -223,11 +223,11 @@ def test_a_line_broken_at_a_space_drawn_as_a_text_object_of_its_own_stays_two_wo
     """Some producers draw the space Word broke a line at as
     a text object of its own at the line's end (PDFium drops its
     character)."""
-    cell = [Run("KT@PRODUCTLINES", invisible=True), Run("ID", invisible=True, new_line=True, blank_before=True)]
+    cell = [Run("CHARACTERISTICS", invisible=True), Run("ID", invisible=True, new_line=True, blank_before=True)]
     data = tagged_pdf([[["Component", "Value"], ["Code", cell]]], ruled=True,
-                      widths=[100, gen.fit("KT@PRODUCTLINES", 2.0 + gen.IMAGE_BLEED)])
+                      widths=[100, gen.fit("CHARACTERISTICS", 2.0 + gen.IMAGE_BLEED)])
     tagged, ruled = _both(tmp_path, data)
-    assert _rows(tagged)[1] == _rows(ruled)[1] == ["Code", "KT@PRODUCTLINES ID"]
+    assert _rows(tagged)[1] == _rows(ruled)[1] == ["Code", "CHARACTERISTICS ID"]
 
 
 def test_a_line_of_two_words_ending_where_the_next_character_would_not_fit_stays_apart(tmp_path):
@@ -246,8 +246,8 @@ def test_two_codes_on_two_lines_stay_two_items(tmp_path):
 def test_a_glyph_gap_with_no_space_glyph_parts_words_solely_when_it_is_wide(tmp_path):
     """A gap a tab's width (6 pt), with no space glyph,
     parts two words; a kerning-size gap (0.5 pt) does not."""
-    for gap, read in ((6.0, "SK@ Code"), (0.5, "SK@Code")):
-        data = tagged_pdf([[["Component", "Value"], ["Code", Run("SK@Code", gap=(3, gap))]]], ruled=True)
+    for gap, read in ((6.0, "Bin Code"), (0.5, "BinCode")):
+        data = tagged_pdf([[["Component", "Value"], ["Code", Run("BinCode", gap=(3, gap))]]], ruled=True)
         tagged, ruled = _both(tmp_path, data)
         assert _rows(tagged)[1] == _rows(ruled)[1] == ["Code", read]
 
@@ -256,11 +256,11 @@ def test_a_line_ending_in_a_space_glyph_with_little_room_left_stays_two_words(tm
     """Word drew a space at the first line's end, so it
     broke the line at a space, though only 2 pt of room is left after the
     word and the next one would not fit."""
-    run = Run("KT@PRODUCTLINES Id", wrap_at=16)        # the space drawn at the line's end
+    run = Run("CHARACTERISTICS Id", wrap_at=16)        # the space drawn at the line's end
     data = tagged_pdf([[["Component", "Value"], ["Code", run]]], ruled=True,
-                      widths=[100, gen.fit("KT@PRODUCTLINES", 2.0)])
+                      widths=[100, gen.fit("CHARACTERISTICS", 2.0)])
     tagged, ruled = _both(tmp_path, data)
-    assert _rows(tagged)[1] == _rows(ruled)[1] == ["Code", "KT@PRODUCTLINES Id"]
+    assert _rows(tagged)[1] == _rows(ruled)[1] == ["Code", "CHARACTERISTICS Id"]
 
 
 def test_a_line_ending_in_a_hyphen_is_left_to_the_hyphen_rule(tmp_path):

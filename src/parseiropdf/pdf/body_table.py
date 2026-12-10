@@ -646,8 +646,8 @@ NOTE_WIDTH = 0.7
 TITLE_COLUMNS = 3
 # Two words of a header line with no space character printed between them, set this many ems of their type apart or
 # further, are two headings set closer than the segments of a line are (rule 3): a word space measures 0.2 to 0.4
-# em in the headers of every set (Arial's is 0.28 em, and a report generator moves the next word right by one instead
-# of printing it); the narrowest gap between two headings set close, 0.55 em.
+# em in the headers of every document measured (Arial's is 0.28 em, and a report generator moves the next word
+# right by one instead of printing it); the narrowest gap between two headings set close, 0.55 em.
 HEADING_GAP_EM = 0.48
 # Two type sizes, in points, this close are one: a label set over headings is set in their type, a table's title
 # set over them in a larger one (9.1 pt over 7.9 pt, the smallest step measured).

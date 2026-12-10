@@ -20,8 +20,8 @@ def _lines(doc, **kw):
 
 
 def test_a_code_broken_at_a_line_end_is_joined():
-    doc = _doc("KT_SCHED" + H + "\nULE_UPDATE", "PARTIAL_SHIP" + H + " MENT_CURRENT")
-    assert _lines(doc) == ["KT_SCHEDULE_UPDATE", "PARTIAL_SHIPMENT_CURRENT"]
+    doc = _doc("STOCK_SCHED" + H + "\nULE_UPDATE", "PARTIAL_SHIP" + H + " MENT_CURRENT")
+    assert _lines(doc) == ["STOCK_SCHEDULE_UPDATE", "PARTIAL_SHIPMENT_CURRENT"]
 
 
 def test_the_document_decides_between_a_compound_and_a_broken_word():
@@ -30,12 +30,12 @@ def test_the_document_decides_between_a_compound_and_a_broken_word():
 
 
 def test_with_no_evidence_a_compound_keeps_its_hyphen():
-    doc = _doc("head-to" + H + " head", "Weigh" + H + " In", "BYE" + H + " 12", "18-year" + H + " old")
-    assert _lines(doc) == ["head-to-head", "Weigh-In", "BYE-12", "18-year-old"]
+    doc = _doc("head-to" + H + " head", "Check" + H + " In", "LOT" + H + " 12", "18-year" + H + " old")
+    assert _lines(doc) == ["head-to-head", "Check-In", "LOT-12", "18-year-old"]
 
 
 def test_with_no_evidence_a_lowercase_word_is_joined():
-    assert _lines(_doc("the com" + H + " petitors"))[0] == "the competitors"
+    assert _lines(_doc("the com" + H + " panies"))[0] == "the companies"
 
 
 def test_a_hyphen_across_runs_and_statuses():

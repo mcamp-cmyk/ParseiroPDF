@@ -111,7 +111,8 @@ from .reading import Engine, Evidence, HeaderCell, RowRead, Source, TableReading
 SNAP = 0.6
 # How wide, in ems of the larger type of the two words either side, a white stretch is at least to be a gutter: wider
 # than a word space. The reader's HEADING_GAP_EM (body_table.py; a test holds them equal), measured there: a word
-# space is 0.2 to 0.4 em in the headers of every set, the narrowest gap between two headings set close 0.55 em.
+# space is 0.2 to 0.4 em in the headers of every document measured, the narrowest gap between two headings set close
+# 0.55 em.
 GUTTER_EM = 0.48
 # Two type sizes, in points, this close are one (the reader's SIZE_SLACK; a test holds them equal).
 SIZE_SLACK = 0.1

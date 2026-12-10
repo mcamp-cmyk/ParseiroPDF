@@ -10,7 +10,7 @@ Two layouts make that wrong, and what the page draws tells them apart.
 image of its words, drawn under the run's start, with its characters laid
 over it invisible (fill alpha 0, or render mode 3) in another font's widths.
 The characters leave gaps the drawing does not have, and PDFium puts a space
-in each: `AB CD @Name` for a drawn `ABCD@Name`. Such a producer writes a
+in each: `Pal letRack` for a drawn `PalletRack`. Such a producer writes a
 space between two runs as a text object of its own holding only the space
 (PDFium drops its character and generates one). So two such runs on a line
 are one word unless a text object of white space is drawn between them or
@@ -37,7 +37,7 @@ separator when all of these hold:
 * the next line, in the same cell, starts at the same left edge;
 * a word set in capitals goes on in capitals. Geometry alone cannot tell a
   broken word from two words Word broke at a space it did not draw when the
-  first fills the line (`KT@PRODUCTLINES` / `Id`).
+  first fills the line (`CHARACTERISTICS` / `Id`).
 
 Lines are measured by the characters' advances (PDFium's loose boxes), as
 Word lays them out; a run drawn as an image, by its drawn extent. Whether

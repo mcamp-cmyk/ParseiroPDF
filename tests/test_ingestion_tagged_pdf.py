@@ -25,8 +25,8 @@ def test_table_rows_become_markdown_rows(tmp_path):
 
 
 def test_runs_in_one_cell_are_joined_with_a_space(tmp_path):
-    path = _write(tmp_path, [[["Value", ["KT@PRODUCTLINES", "Id"]]]])
-    assert "|Value|KT@PRODUCTLINES Id|" in tagged_pdf_to_markdown(path)
+    path = _write(tmp_path, [[["Value", ["CHARACTERISTICS", "Id"]]]])
+    assert "|Value|CHARACTERISTICS Id|" in tagged_pdf_to_markdown(path)
 
 
 def test_red_highlighted_run_is_dropped(tmp_path):
@@ -50,12 +50,12 @@ def test_actualtext_on_red_is_dropped(tmp_path):
 
 
 def test_paragraphs_and_tables_keep_reading_order(tmp_path):
-    path = _write(tmp_path, ["Group: Catalogue, Entries (2)",
+    path = _write(tmp_path, ["Aisle 4: garden tools, spades",
                              [["Component", "Opt"], ["Rank", "N"]],
                              "Remark",
                              [["Type", "Code"], ["AX", "CRATE"]]])
     lines = [l for l in tagged_pdf_to_markdown(path).splitlines() if l]
-    assert lines.index("Group: Catalogue, Entries (2)") < lines.index("|Rank|N|")
+    assert lines.index("Aisle 4: garden tools, spades") < lines.index("|Rank|N|")
     assert lines.index("|Rank|N|") < lines.index("Remark") < lines.index("|AX|CRATE|")
 
 
@@ -103,11 +103,11 @@ def test_detached_rows_are_read_in_place(tmp_path):
 
 
 def test_a_detached_table_is_read_as_a_table(tmp_path):
-    path = _write(tmp_path, ["Group: Catalogue, Member (2)",
+    path = _write(tmp_path, ["Aisle 15: gloves and goggles",
                              [["Component", "Opt"], ["Code", "Y"]], "Remark"],
                   detached={(1, 0), (1, 1)})
     lines = [l for l in tagged_pdf_to_markdown(path).splitlines() if l]
-    assert lines == ["Group: Catalogue, Member (2)",
+    assert lines == ["Aisle 15: gloves and goggles",
                      "|Component|Opt|", "|---|---|", "|Code|Y|", "Remark"]
 
 
@@ -119,11 +119,11 @@ def test_a_detached_paragraph_is_read_in_place(tmp_path):
 
 def test_a_row_tagged_with_every_cell_is_split_where_the_page_breaks_it(tmp_path):
     """Some tagging tools put a whole table's cells in one TR."""
-    path = _write(tmp_path, [[["Group: Catalogue, Crate (2)"],
+    path = _write(tmp_path, [[["Aisle 8: crates and cartons"],
                               ["PartLabel", "N", "W(25)"], ["PartName", "Y", "W(25)"]]],
                   one_row={0})
     rows = [l for l in tagged_pdf_to_markdown(path).splitlines() if l.startswith("|")]
-    assert rows == ["|Group: Catalogue, Crate (2)|||", "|---|---|---|",
+    assert rows == ["|Aisle 8: crates and cartons|||", "|---|---|---|",
                     "|PartLabel|N|W(25)|", "|PartName|Y|W(25)|"]
 
 
@@ -132,9 +132,9 @@ def test_a_row_tagged_inside_the_row_above_is_read_where_the_page_draws_it(tmp_p
     of the next page, and the whole MainShelfId row in one TR, with
     MainShelfId's Description in Origin's Description TD."""
     rows = [["Component", "Opt", "Value", "Description"],
-            ["Origin", "N", "KT@HARBORS ID", "Its origin."],
+            ["Origin", "N", "FASTENINGS ID", "Its origin."],
             ["", "", "", "May be unknown."],
-            ["MainShelfId", "N", "KT@SHELVING Id", "Main shelf"],
+            ["MainShelfId", "N", "BOOKSHELVES Id", "Main shelf"],
             ["Priority", "N", "Y", "Send Y."]]
     whole = lambda r: [[(r, c)] for c in range(4)]
     path = _write(tmp_path, [rows], tagging={0: [
@@ -143,8 +143,8 @@ def test_a_row_tagged_inside_the_row_above_is_read_where_the_page_draws_it(tmp_p
         whole(4)]})
     lines = [l for l in tagged_pdf_to_markdown(path).splitlines() if l.startswith("|")]
     assert lines == ["|Component|Opt|Value|Description|", "|---|---|---|---|",
-                     "|Origin|N|KT@HARBORS ID|Its origin. May be unknown.|",
-                     "|MainShelfId|N|KT@SHELVING Id|Main shelf|",
+                     "|Origin|N|FASTENINGS ID|Its origin. May be unknown.|",
+                     "|MainShelfId|N|BOOKSHELVES Id|Main shelf|",
                      "|Priority|N|Y|Send Y.|"]
 
 
@@ -186,11 +186,11 @@ def test_untagged_text_on_red_is_deleted(tmp_path):
 
 
 def test_runs_that_split_a_word_are_joined_without_a_space(tmp_path):
-    """Word cuts `KT@STOCK_UNIT` into runs (`KT@`, `STOCK_UNI`, `T`); the
+    """Word cuts `PALLET_UNIT` into runs (`PAL`, `LET_UNI`, `T`); the
     page has no gap between them, so neither has the text."""
-    path = _write(tmp_path, [[["Code", "Y", [Run("KT@"), Run("STOCK_UNI", joined=True),
+    path = _write(tmp_path, [[["Code", "Y", [Run("PAL"), Run("LET_UNI", joined=True),
                                              Run("T", joined=True), Run("Code")]]]])
-    assert "|Code|Y|KT@STOCK_UNIT Code|" in tagged_pdf_to_markdown(path)
+    assert "|Code|Y|PALLET_UNIT Code|" in tagged_pdf_to_markdown(path)
 
 
 # Malformed trees must end. A program reads in-process: a reader that
@@ -257,7 +257,7 @@ def test_a_parent_chain_that_loops_ends(tmp_path):
 def test_a_marked_content_part_after_a_block_is_spaced():
     from parseiropdf.ingestion.tagged_pdf import _ACTUAL, _join
     assert _join(["Alpha", _ACTUAL + "Beta"]) == "Alpha Beta"
-    assert _join([_ACTUAL + "KT@", _ACTUAL + "STOCK"]) == "KT@STOCK"
+    assert _join([_ACTUAL + "PAL", _ACTUAL + "LET"]) == "PALLET"
 
 
 # -- the document model ------------------------------------------------------
@@ -346,7 +346,7 @@ def test_only_a_rows_first_cell_continues_a_merged_cell():
     def cell(text, x):
         return Cell([ModelRun(text, bbox=(x, 0, x + 20, 10))] if text else [])
 
-    rows = [[cell("Language", 60), cell("Y", 160), cell("KT@MATERIAL", 250), cell("Code language", 360)],
+    rows = [[cell("Language", 60), cell("Y", 160), cell("FURNISHINGS", 250), cell("Code language", 360)],
             [cell("", None), cell("", None), cell("", None), cell("Code", 250)],
             [cell("Value", 60), cell("Y", 160), cell("W(20)", 250), cell("Text", 360)]]
     assert [c.text() for c in _restore_merged(rows)[2]] == ["Value", "Y", "W(20)", "Text"]
@@ -413,13 +413,13 @@ def test_a_table_tagged_with_its_second_page_first_is_read_in_page_order(tmp_pat
 def test_a_table_whose_later_page_is_tagged_first_starts_on_its_first_page(tmp_path):
     """Some producers tag a table's rows page by page, the later page's first:
     read in page order, the table starts where its first row is drawn."""
-    rows = [["Message", "Provider"], ["KT_ALPHA", "Central"], PAGE_BREAK,
-            ["Message", "Provider"], ["KT_OMEGA", "Depot"]]
+    rows = [["Parcel", "Provider"], ["Alder", "Central"], PAGE_BREAK,
+            ["Parcel", "Provider"], ["Birch", "Depot"]]
     path = _write(tmp_path, [rows], ruled=True,
                   tagging={0: [_whole(2), _whole(3), _whole(0), _whole(1)]})
     doc = read_tagged_pdf(path)
-    assert _rows(doc) == [["Message", "Provider"], ["KT_ALPHA", "Central"],
-                          ["Message", "Provider"], ["KT_OMEGA", "Depot"]]
+    assert _rows(doc) == [["Parcel", "Provider"], ["Alder", "Central"],
+                          ["Parcel", "Provider"], ["Birch", "Depot"]]
     assert doc.tables()[0].page == 0
 
 
@@ -445,14 +445,14 @@ def test_rows_tagged_under_a_title_line_follow_the_header_drawn_above_them(tmp_p
     """A producer tags a group's field rows with its title line
     and the header row drawn between them as a table of its own: the rows
     are read beneath the header, so that the Markdown reads as the page does."""
-    blocks = [[["Group: Remark (1)"]], [["Component", "Opt"], ["Code", "Y"], ["Name", "N"]]]
+    blocks = [[["Aisle 10: ribbons"]], [["Component", "Opt"], ["Code", "Y"], ["Name", "N"]]]
     path = _write(tmp_path, blocks, ruled=True, filed_in={(1, 1): 0, (1, 2): 0})
     doc = read_tagged_pdf(path)
-    assert _rows(doc, 0) == [["Group: Remark (1)"]]
+    assert _rows(doc, 0) == [["Aisle 10: ribbons"]]
     assert _rows(doc, 1) == [["Component", "Opt"], ["Code", "Y"], ["Name", "N"]]
     lines = [line for line in tagged_pdf_to_markdown(path).splitlines()
              if line.startswith("|") and "---" not in line]
-    assert lines == ["|Group: Remark (1)|", "|Component|Opt|", "|Code|Y|", "|Name|N|"]
+    assert lines == ["|Aisle 10: ribbons|", "|Component|Opt|", "|Code|Y|", "|Name|N|"]
 
 
 def test_rows_tagged_in_page_order_over_a_page_break_stay_in_their_tables(tmp_path):
@@ -730,9 +730,9 @@ def test_a_row_drawn_a_few_row_gaps_under_the_next_table_stays(tmp_path):
 # over the levels above it and tagged as one cell (no ColSpan).
 
 def _tree(header=("Level 1", "Level 2", "Level 3")):
-    return [list(header), ["Catalogue (1)", "", ""],
-            [{"text": "", "cols": 1}, {"text": "Entries (2)", "cols": 2, "colspan": False}],
-            [{"text": "", "cols": 2, "colspan": False}, "Banner (1)"]]
+    return [list(header), ["Garden chairs", "", ""],
+            [{"text": "", "cols": 1}, {"text": "Dining sets", "cols": 2, "colspan": False}],
+            [{"text": "", "cols": 2, "colspan": False}, "Bar stools"]]
 
 
 def _tree_rows(tmp_path, rows, **kwargs):
@@ -742,26 +742,26 @@ def _tree_rows(tmp_path, rows, **kwargs):
 
 
 def test_a_tree_node_is_read_under_the_level_its_drawn_cell_starts_at(tmp_path):
-    assert _tree_rows(tmp_path, _tree())[3] == ["", "", "Banner (1)"]
+    assert _tree_rows(tmp_path, _tree())[3] == ["", "", "Bar stools"]
 
 
 def test_a_tree_node_under_level_2_keeps_the_second_column(tmp_path):
     """The node's text and its column as the page draws it."""
-    assert _tree_rows(tmp_path, _tree())[2][:2] == ["", "Entries (2)"]
+    assert _tree_rows(tmp_path, _tree())[2][:2] == ["", "Dining sets"]
 
 
 def test_a_node_tagged_in_its_own_column_is_not_moved(tmp_path):
-    rows = _tree()[:2] + [["", "", "Banner (1)"]]
-    assert _tree_rows(tmp_path, rows)[2] == ["", "", "Banner (1)"]
+    rows = _tree()[:2] + [["", "", "Bar stools"]]
+    assert _tree_rows(tmp_path, rows)[2] == ["", "", "Bar stools"]
 
 
 def test_a_node_after_an_indent_is_not_moved_when_the_header_has_no_label_over_it(tmp_path):
     """The header says nothing of where its third column starts: the row
     stays as it is tagged."""
-    assert _tree_rows(tmp_path, _tree(("Level 1", "Level 2", "")))[3] == ["", "Banner (1)"]
+    assert _tree_rows(tmp_path, _tree(("Level 1", "Level 2", "")))[3] == ["", "Bar stools"]
 
 
 def test_a_row_with_text_before_its_node_is_not_moved(tmp_path):
     """A row that has text in an earlier cell is no indent."""
-    rows = _tree()[:3] + [["Flag", "Banner (1)"]]
-    assert _tree_rows(tmp_path, rows)[3] == ["Flag", "Banner (1)"]
+    rows = _tree()[:3] + [["Flag", "Bar stools"]]
+    assert _tree_rows(tmp_path, rows)[3] == ["Flag", "Bar stools"]

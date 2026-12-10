@@ -145,10 +145,10 @@ status is 0.
 
 ## How `tables` mode finds the body
 
-The page reader reads the main part of a page: the stretch between a header line and a footer line, the horizontal rules wider
-than half the page drawn near 35 mm down from the top margin and 20 mm up from the bottom. On a page that draws no such line it
-takes the body between those places, and marks the tables it reads there (`"marks": ["body"]`). Text outside the body
-(a title above 35 mm, a page footer) is still given, as lines of text.
+The page reader reads the main part of a page: the stretch between a header line and a footer line, the horizontal
+rules wider than half the page drawn near 35 mm below the page's top edge and 20 mm above its bottom edge. On a page
+that draws no such line it takes the body between those places, and marks the tables it reads there
+(`"marks": ["body"]`). Text outside the body (a title above 35 mm, a page footer) is still given, as lines of text.
 
 If your pages have narrower margins, say where the body starts and ends: `--header-mm 15 --footer-mm 12`, or
 `header_mm=15, footer_mm=12`. A value of 0 reads up to the page's edge. A table drawn partly outside the body is read

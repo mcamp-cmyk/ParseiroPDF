@@ -26,8 +26,8 @@ def test_render_shape():
 
 
 def test_runs_carry_their_own_spacing():
-    doc = _doc(Table([[_cell("KT@", "STOCK_UNI", "T ", "Code")]]))
-    assert "|KT@STOCK_UNIT Code|" in render_markdown(doc).splitlines()
+    doc = _doc(Table([[_cell("PAL", "LET_UNI", "T ", "Code")]]))
+    assert "|PALLET_UNIT Code|" in render_markdown(doc).splitlines()
 
 
 def test_deleted_text_is_dropped_or_struck():

@@ -20,10 +20,10 @@ def _texts(table):
 
 def test_the_part_of_a_row_on_the_following_page_joins_it():
     table = Table([_row("Component", "Opt", "Value", "Description"),
-                   _row("Value", "N", "SK@Group Code Or", "A group or a number"),
+                   _row("Value", "N", "Shelf code or", "A group or a number"),
                    _row("", "", "W(12)", "", page=1)])
     assert join_page_split_rows([table]) == 1
-    assert _texts(table)[1:] == [["Value", "N", "SK@Group Code Or W(12)", "A group or a number"]]
+    assert _texts(table)[1:] == [["Value", "N", "Shelf code or W(12)", "A group or a number"]]
 
 
 def test_a_code_list_continued_on_the_following_page_joins_its_cell():
@@ -42,7 +42,7 @@ def test_a_row_starting_in_its_own_column_is_a_row():
 def test_a_nested_step_into_an_empty_column_is_a_row():
     """A nested tree: the next level sits in a column the row
     above leaves empty."""
-    table = Table([_row("", "Supplier (2)", ""), _row("", "", "Code", page=1)])
+    table = Table([_row("", "Dining chair", ""), _row("", "", "Code", page=1)])
     assert join_page_split_rows([table]) == 0
 
 
@@ -71,17 +71,17 @@ def test_a_row_split_between_the_tables_of_two_pages_joins_too():
     """The ruled grid starts a table per page: the part of the row on
     the next page is the first row of the next table."""
     first = Table([_row("Component", "Opt", "Value", "Description"),
-                   _row("Source", "Y", "SK@Source", "The system")])
-    second = Table([_row("", "", "ACGHJ@Source Code", "", page=1),
+                   _row("Source", "Y", "Bin store", "The system")])
+    second = Table([_row("", "", "Overflow store code", "", page=1),
                     _row("Name", "N", "W(25)", "Its name", page=1)], 1)
     blocks = [first, second]
     assert join_page_split_rows(blocks) == 1
-    assert _texts(first)[1] == ["Source", "Y", "SK@Source ACGHJ@Source Code", "The system"]
+    assert _texts(first)[1] == ["Source", "Y", "Bin store Overflow store code", "The system"]
     assert _texts(second) == [["Name", "N", "W(25)", "Its name"]]
 
 
 def test_a_table_left_empty_by_the_join_is_dropped():
-    first = Table([_row("Unit", "N", "KT@STOCK_UNIT", "The unit")])
+    first = Table([_row("Unit", "N", "PALLET_UNIT", "The unit")])
     second = Table([_row("", "", "Code", "", page=1)], 1)
     blocks = [first, second]
     join_page_split_rows(blocks)
@@ -261,10 +261,10 @@ def test_a_page_top_row_of_another_shape_tagged_with_its_empty_cell_stays_a_row(
 def test_a_page_top_row_that_is_a_new_tree_level_stays_a_row(tmp_path):
     """A row the page closes at the break, starting in the
     second column at the next page's top, is a row of its own."""
-    rows = [["Level 1", "Level 2"], ["Catalogue (1)", ""], PAGE_BREAK, ["", "Entries (2)"],
-            ["", "Rank (1)"]]
+    rows = [["Level 1", "Level 2"], ["Garden chairs", ""], PAGE_BREAK, ["", "Dining sets"],
+            ["", "Bookcase"]]
     for data in (tagged_pdf([rows]), tagged_pdf([rows], ruled=True, artifact="Footer")):
-        assert _rows(_read(tmp_path, data))[2:] == [["", "Entries (2)"], ["", "Rank (1)"]]
+        assert _rows(_read(tmp_path, data))[2:] == [["", "Dining sets"], ["", "Bookcase"]]
 
 
 def test_a_next_page_part_with_text_where_the_row_above_has_none_is_not_joined(tmp_path):

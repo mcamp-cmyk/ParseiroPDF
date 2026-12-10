@@ -94,18 +94,18 @@ def test_pipe_in_cell_is_escaped(tmp_path):
 
 
 def test_paragraphs_in_a_cell_are_joined_with_a_space(tmp_path):
-    md = docx_to_markdown(_docx(tmp_path, _tbl([_tc("Value", _p("KT@PRODUCTLINES"), _p("Id"))])))
-    assert "|Value KT@PRODUCTLINES Id|" in md.splitlines()
+    md = docx_to_markdown(_docx(tmp_path, _tbl([_tc("Value", _p("CHARACTERISTICS"), _p("Id"))])))
+    assert "|Value CHARACTERISTICS Id|" in md.splitlines()
 
 
 def test_body_order_and_headings_are_kept(tmp_path):
-    styles = ('<w:style w:type="paragraph" w:styleId="Titre2"><w:name w:val="heading 2"/></w:style>')
-    body = ('<w:p><w:pPr><w:pStyle w:val="Titre2"/></w:pPr><w:r><w:t>KT_TOTALS</w:t></w:r></w:p>'
-            + _p("Group: Catalogue, Entries (2)")
+    styles = ('<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/></w:style>')
+    body = ('<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>Garden furniture</w:t></w:r></w:p>'
+            + _p("Aisle 4: garden tools, spades")
             + _tbl([_tc("Rank"), _tc("N")])
             + "<w:sdt><w:sdtContent>" + _p("Remark") + "</w:sdtContent></w:sdt>")
     lines = [l for l in docx_to_markdown(_docx(tmp_path, body, styles)).splitlines() if l]
-    assert lines == ["## KT_TOTALS", "Group: Catalogue, Entries (2)",
+    assert lines == ["## Garden furniture", "Aisle 4: garden tools, spades",
                      "|Rank|N|", "|---|---|", "Remark"]
 
 

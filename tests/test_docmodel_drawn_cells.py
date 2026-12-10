@@ -71,10 +71,10 @@ def test_a_description_filed_in_the_row_above_goes_back_to_its_row():
 def test_rows_fused_cell_by_cell_are_parted():
     """A header table: each tagged cell holds a column of two rows."""
     tagged = _doc(Table([[_cell(_run("Component", 0, 1), _run("Code", 0, 2)),
-                          _cell(_run("Value", 1, 1), _run("KT@X", 1, 2))]]))
-    drawn = _drawn([[("Component", 1), ("Value", 1)], [("Code", 2), ("KT@X", 2)]])
+                          _cell(_run("Value", 1, 1), _run("NAIL", 1, 2))]]))
+    drawn = _drawn([[("Component", 1), ("Value", 1)], [("Code", 2), ("NAIL", 2)]])
     regroup_by_drawn_cells(tagged, drawn)
-    assert _lines(tagged) == ["|Component|Value|", "|Code|KT@X|"]
+    assert _lines(tagged) == ["|Component|Value|", "|Code|NAIL|"]
 
 
 def test_a_cell_that_runs_over_a_page_boundary_is_not_misfiled():
@@ -122,7 +122,7 @@ def test_a_row_split_between_two_tagged_tables_is_joined_into_one():
 def test_tables_with_text_between_them_are_not_joined():
     tagged = _doc(
         Table([[_cell(_run("Note", 0, 1)), _cell(_run("N", 1, 3))]]),
-        Paragraph([Run("Group: Catalogue, Entries (2)")]),
+        Paragraph([Run("Aisle 4: garden tools, spades")]),
         Table([[_cell(_run("TagKind", 0, 4), _run("Result", 0, 3))]]))
     drawn = _drawn([[("Note", 1), None], [("Result", 3), ("N", 3)], [("TagKind", 4), None]])
     before = _lines(tagged)
@@ -183,7 +183,7 @@ def test_a_header_word_filed_in_the_upper_table_moves_to_its_header():
     the next table's title line between them. The stray word alone moves."""
     tagged = _doc(
         Table([[_cell(_run("Supplier", 0, 1)), _cell(_run("N", 1, 1), _run("Opt", 1, 4))]]),
-        Paragraph([Run("Group: Catalogue, Entries, Supplier, Notes (1)")]),
+        Paragraph([Run("Aisle 4: garden tools, spades, rakes and forks")]),
         Table([[_cell(_run("Component", 0, 4)), _cell(_run("Value", 2, 4)), _cell(_run("Description", 3, 4))],
                [_cell(_run("Code", 0, 5)), Cell(), _cell(_run("W(3)", 2, 5))]]))
     drawn = _drawn([[("Supplier", 1), ("N", 1)]],
@@ -199,23 +199,23 @@ def test_two_rows_tagged_as_one_are_two_rows():
     each starting a drawn row in column one."""
     tagged = _doc(Table([
         [_cell(_run("Rank", 0, 1)), _cell(_run("N", 1, 1))],
-        [_cell(_run("Group: Catalogue, Entries (2)", 0, 3)), _cell(_run("Arrive", 0, 2)),
+        [_cell(_run("Aisle 4: garden tools, spades", 0, 3)), _cell(_run("Arrive", 0, 2)),
          _cell(_run("N", 1, 2))]]))
     drawn = _drawn([[("Rank", 1), ("N", 1)], [("Arrive", 2), ("N", 2)],
-                    [("Group: Catalogue, Entries (2)", 3), None]])
+                    [("Aisle 4: garden tools, spades", 3), None]])
     regroup_by_drawn_cells(tagged, drawn)
-    assert _lines(tagged) == ["|Rank|N|", "|Arrive|N|", "|Group: Catalogue, Entries (2)||"]
+    assert _lines(tagged) == ["|Rank|N|", "|Arrive|N|", "|Aisle 4: garden tools, spades||"]
 
 
 def test_text_outside_the_tables_tagged_into_a_cell_becomes_its_own_row():
     """the next page's title line (no drawn cell holds it) fused into
     the last row's first cell."""
     tagged = _doc(Table([
-        [_cell(_run("Order", 0, 60), _run("Group: Catalogue, Buyer, Notes (4)", 0, 1, page=1)),
+        [_cell(_run("Order", 0, 60), _run("Aisle 7: paints, brushes and trays", 0, 1, page=1)),
          _cell(_run("Y", 1, 60))]]))
     drawn = _drawn([[("Order", 60), ("Y", 60)]])
     regions = regroup_by_drawn_cells(tagged, drawn)
-    assert _lines(tagged) == ["|Order|Y|", "|Group: Catalogue, Buyer, Notes (4)||"]
+    assert _lines(tagged) == ["|Order|Y|", "|Aisle 7: paints, brushes and trays||"]
     assert [r["kind"] for r in regions] == ["moved"]
 
 
@@ -224,13 +224,13 @@ def test_the_next_tables_title_line_tagged_into_the_last_row_goes_back_to_it():
     of its own below, filed into the last row's empty first cell."""
     tagged = _doc(Table([
         [Cell(), _cell(_run("Move", 1, 56)), _cell(_run("N", 2, 56))],
-        [_cell(_run("Group: Catalogue, Entries, Supplier (2)", 0, 60)),
+        [_cell(_run("Aisle 14: garden tools, spades, shovels", 0, 60)),
          _cell(_run("Arrive", 1, 58)), _cell(_run("N", 2, 58))]]))
     drawn = _drawn([[None, ("Move", 56), ("N", 56)], [None, ("Arrive", 58), ("N", 58)]],
-                   [[("Group: Catalogue, Entries, Supplier (2)", 60)]])
+                   [[("Aisle 14: garden tools, spades, shovels", 60)]])
     regions = regroup_by_drawn_cells(tagged, drawn)
     assert _lines(tagged) == ["||Move|N|", "||Arrive|N|",
-                              "|Group: Catalogue, Entries, Supplier (2)|||"]
+                              "|Aisle 14: garden tools, spades, shovels|||"]
     assert [r["kind"] for r in regions] == ["regrouped"]
 
 
@@ -238,10 +238,10 @@ def test_a_row_over_a_page_break_in_two_drawn_tables_is_not_misfiled():
     """The ruled grid starts a table on each page: a row continued on the
     next page lies in two drawn tables, as drawn."""
     tagged = _doc(Table([
-        [_cell(_run("Value", 0, 60)), _cell(_run("SK@Pool", 1, 60), _run("Code", 1, 1, page=1))]]))
-    drawn = _drawn([[("Value", 60), ("SK@Pool", 60)]], [[None, ("Code", 1, 1)]])
+        [_cell(_run("Value", 0, 60)), _cell(_run("Baskets", 1, 60), _run("Code", 1, 1, page=1))]]))
+    drawn = _drawn([[("Value", 60), ("Baskets", 60)]], [[None, ("Code", 1, 1)]])
     assert regroup_by_drawn_cells(tagged, drawn) == []
-    assert _lines(tagged) == ["|Value|SK@Pool Code|"]
+    assert _lines(tagged) == ["|Value|Baskets Code|"]
 
 
 def test_a_row_under_a_merged_cell_moves_to_the_columns_it_is_drawn_in():
@@ -289,48 +289,48 @@ def test_a_shifted_row_inside_a_misfiling_is_rebuilt_with_it():
 
 
 def test_a_header_word_filed_in_a_tree_node_of_two_runs_moves_to_its_header():
-    """`Draught (3) Opt`, the next table's Opt in a tree
+    """`Floor lamps Opt`, the next table's Opt in a tree
     node of one other run: no drawn row holds most of the row's runs, and
     the stray is the run another table's row is at home in."""
     tagged = _doc(
-        Table([[Cell(), _cell(_run("Draught (3)", 1, 1), _run("Opt", 1, 4))]]),
-        Paragraph([Run("Group: Catalogue, Depot, Stamp, Climate, Draught (3)")]),
+        Table([[Cell(), _cell(_run("Floor lamps", 1, 1), _run("Opt", 1, 4))]]),
+        Paragraph([Run("Aisle 9: lamps, shades, bulbs, switches, fuses, wire")]),
         Table([[_cell(_run("Component", 0, 4)), _cell(_run("Value", 2, 4)), _cell(_run("Description", 3, 4))],
                [_cell(_run("Code", 0, 5)), Cell(), _cell(_run("W(3)", 2, 5))]]))
-    drawn = _drawn([[None, ("Draught (3)", 1)]],
+    drawn = _drawn([[None, ("Floor lamps", 1)]],
                    [[("Component", 4), ("Opt", 4), ("Value", 4), ("Description", 4)],
                     [("Code", 5), None, ("W(3)", 5), None]])
     regroup_by_drawn_cells(tagged, drawn)
-    assert _lines(tagged) == ["||Draught (3)|", "|Component|Opt|Value|Description|", "|Code||W(3)||"]
+    assert _lines(tagged) == ["||Floor lamps|", "|Component|Opt|Value|Description|", "|Code||W(3)||"]
 
 
 def test_a_row_whose_cells_lie_in_two_drawn_rows_is_two_rows():
     """the title line in the first cell, the Kind/Code header in the
     others, tagged as one row; the page draws them as two."""
     tagged = _doc(Table([
-        [_cell(_run("Group: Catalogue, Extras, Extra (3)", 0, 1)),
+        [_cell(_run("Aisle 2: ladders, steps, and stools", 0, 1)),
          _cell(_run("Type", 1, 2)), _cell(_run("Code", 2, 2)), _cell(_run("Seq", 3, 2))],
         [Cell(), _cell(_run("UZ", 1, 3)), _cell(_run("PLUG", 2, 3)), _cell(_run("N/A", 3, 3))]]))
-    drawn = _drawn([[("Group: Catalogue, Extras, Extra (3)", 1), None, None, None],
+    drawn = _drawn([[("Aisle 2: ladders, steps, and stools", 1), None, None, None],
                     [None, ("Type", 2), ("Code", 2), ("Seq", 2)],
                     [None, ("UZ", 3), ("PLUG", 3), ("N/A", 3)]])
     regions = regroup_by_drawn_cells(tagged, drawn)
-    assert _lines(tagged) == ["|Group: Catalogue, Extras, Extra (3)||||",
+    assert _lines(tagged) == ["|Aisle 2: ladders, steps, and stools||||",
                               "||Type|Code|Seq|", "||UZ|PLUG|N/A|"]
     assert [r["kind"] for r in regions] == ["regrouped"]
 
 
 def test_two_tree_nodes_tagged_as_one_cell_over_a_page_break_are_two_rows():
-    """`Lists` at the foot of a page and `Bundle (4)` heading the
+    """`Lists` at the foot of a page and `Tool racks` heading the
     next page, in one tagged cell. The drawn rows start in a common column (a
     node of the same level, which the drawn reading does not join): two rows."""
     tagged = _doc(Table([
         [Cell(), _cell(_run("Place", 1, 59))],
-        [Cell(), _cell(_run("Lists", 1, 60), _run("Bundle (4)", 1, 1, page=1))]]))
+        [Cell(), _cell(_run("Lists", 1, 60), _run("Tool racks", 1, 1, page=1))]]))
     drawn = _drawn([[None, ("Place", 59)], [None, ("Lists", 60)]],
-                   [[None, ("Bundle (4)", 1, 1)]])
+                   [[None, ("Tool racks", 1, 1)]])
     regroup_by_drawn_cells(tagged, drawn)
-    assert _lines(tagged) == ["||Place|", "||Lists|", "||Bundle (4)|"]
+    assert _lines(tagged) == ["||Place|", "||Lists|", "||Tool racks|"]
 
 
 def test_a_drawn_row_another_tagged_row_shares_is_not_imposed():
@@ -355,14 +355,14 @@ def test_a_header_the_tag_tree_splits_on_one_line_is_one_row():
     one drawn row. The title line, in no drawn cell above the row, is a
     row of its own; the header is one row."""
     tagged = _doc(Table([
-        [_cell(_run("Group: Catalogue, Totals, Supplier, Notes (4)", 0, 1), _run("Component", 0, 3)),
+        [_cell(_run("Aisle 6: tape, glue, fixings, anchors, screws", 0, 1), _run("Component", 0, 3)),
          Cell(), Cell()],
         [_cell(_run("Opt", 1, 3)), _cell(_run("Value", 2, 3)), Cell()],
         [_cell(_run("Name", 0, 4)), _cell(_run("Y", 1, 4)), _cell(_run("W(25)", 2, 4))]]))
     drawn = _drawn([[("Component", 3), ("Opt", 3), ("Value", 3)],
                     [("Name", 4), ("Y", 4), ("W(25)", 4)]])
     regroup_by_drawn_cells(tagged, drawn)
-    assert _lines(tagged) == ["|Group: Catalogue, Totals, Supplier, Notes (4)|||",
+    assert _lines(tagged) == ["|Aisle 6: tape, glue, fixings, anchors, screws|||",
                               "|Component|Opt|Value|", "|Name|Y|W(25)|"]
 
 
@@ -385,14 +385,14 @@ def test_a_header_split_into_two_narrower_tagged_tables_is_one_row():
     cells: the drawn row is wider than either, but the tagged text fills
     every one of its cells, so the drawn grid is not an inferred border."""
     tagged = _doc(
-        Table([[_cell(_run("Group: Catalogue, Totals, Supplier, Notes (4)", 0, 1),
+        Table([[_cell(_run("Aisle 6: tape, glue, fixings, anchors, screws", 0, 1),
                       _run("Component", 0, 3))]]),
         Table([[_cell(_run("Opt", 1, 3)), _cell(_run("Value", 2, 3))]]),
         Table([[_cell(_run("Name", 0, 4)), _cell(_run("Y", 1, 4)), _cell(_run("W(25)", 2, 4))]]))
     drawn = _drawn([[("Component", 3), ("Opt", 3), ("Value", 3)],
                     [("Name", 4), ("Y", 4), ("W(25)", 4)]])
     regroup_by_drawn_cells(tagged, drawn)
-    assert _lines(tagged)[:2] == ["|Group: Catalogue, Totals, Supplier, Notes (4)|||",
+    assert _lines(tagged)[:2] == ["|Aisle 6: tape, glue, fixings, anchors, screws|||",
                                   "|Component|Opt|Value|"]
 
 

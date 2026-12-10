@@ -291,9 +291,9 @@ def test_a_wrapped_highlighted_run_has_a_highlight_under_each_line():
 
 
 def test_a_space_where_a_run_wraps_is_not_drawn():
-    data = tagged_pdf([[["Value", Run("KT@PRODUCTLINES Id", wrap_at=15)]]])
-    assert _drawn(data) == "ValueKT@PRODUCTLINESId"
-    assert abs(_box(data, "KT@PRODUCTLINES")[0] - _box(data, "Id")[0]) < 1
+    data = tagged_pdf([[["Value", Run("CHARACTERISTICS Id", wrap_at=15)]]])
+    assert _drawn(data) == "ValueCHARACTERISTICSId"
+    assert abs(_box(data, "CHARACTERISTICS")[0] - _box(data, "Id")[0]) < 1
 
 
 def test_a_run_on_its_cell_s_next_line_is_drawn_under_the_first():
@@ -306,38 +306,38 @@ def test_a_run_on_its_cell_s_next_line_is_drawn_under_the_first():
 
 
 def test_breaking_one_character_after_a_space_draws_the_space_at_the_line_s_end():
-    data = tagged_pdf([[["Value", Run("KT@PRODUCTLINES Id", wrap_at=16)]]])
+    data = tagged_pdf([[["Value", Run("CHARACTERISTICS Id", wrap_at=16)]]])
     chars = [(c, g, box) for c, g, box in _chars(data) if box[1] < 820]
     text = "".join(c for c, _, _ in chars)
-    k = text.index("KT@PRODUCTLINES") + len("KT@PRODUCTLINES")
+    k = text.index("CHARACTERISTICS") + len("CHARACTERISTICS")
     assert chars[k][0] == " " and not chars[k][1]                     # a space glyph, drawn
     assert [c for c, _, _ in chars[k + 1:k + 3]] == ["\r", "\n"]       # then PDFium's line break
-    assert abs(_box(data, "KT@PRODUCTLINES")[0] - _box(data, "Id")[0]) < 1
+    assert abs(_box(data, "CHARACTERISTICS")[0] - _box(data, "Id")[0]) < 1
 
 
 def test_a_gap_is_drawn_with_no_space_glyph():
-    plain, gapped = (tagged_pdf([[["Value", Run("ACGHJ", gap=gap)]]]) for gap in (None, (2, 4.0)))
-    assert _drawn(gapped) == "ValueACGHJ"
-    before = _box(plain, "G")[0] - _box(plain, "C")[2]
-    after = _box(gapped, "G")[0] - _box(gapped, "C")[2]
+    plain, gapped = (tagged_pdf([[["Value", Run("PLANK", gap=gap)]]]) for gap in (None, (2, 4.0)))
+    assert _drawn(gapped) == "ValuePLANK"
+    before = _box(plain, "A")[0] - _box(plain, "L")[2]
+    after = _box(gapped, "A")[0] - _box(gapped, "L")[2]
     assert abs(after - before - 4.0) < 0.05
     # PDFium generates a space at a gap that wide; a narrow one it does not.
     assert [c for c, g, _ in _chars(gapped) if g] == [" "] + [c for c, g, _ in _chars(plain) if g]
-    narrow = tagged_pdf([[["Value", Run("ACGHJ", gap=[(2, 0.5)])]]])
+    narrow = tagged_pdf([[["Value", Run("PLANK", gap=[(2, 0.5)])]]])
     assert [c for c, g, _ in _chars(narrow) if g] == [c for c, g, _ in _chars(plain) if g]
 
 
 def test_an_invisible_run_is_an_image_under_transparent_narrower_characters():
-    data = tagged_pdf([[["Value", Run("ACGHJ@Widget", invisible=True)]]])
+    data = tagged_pdf([[["Value", Run("PalletRack", invisible=True)]]])
     objects = _objects(data)
     (image,) = [o for o in objects if o["kind"] == "image"]
-    width = gen._width("ACGHJ@Widget")
+    width = gen._width("PalletRack")
     left, bottom, right, top = image["bounds"]
     assert abs(left - 180) < 0.01 and abs(right - (180 + width + gen.IMAGE_BLEED)) < 0.01
     assert abs(bottom - (800 - 2.5)) < 0.01 and abs(top - bottom - gen.IMAGE_HEIGHT) < 0.01
     (text,) = [o for o in objects if o["kind"] == "text" and o["bounds"][0] >= 179]
     assert text["fill"][3] == 0                                         # ExtGState ca 0
-    drawn = _box(data, "ACGHJ@Widget")
+    drawn = _box(data, "PalletRack")
     assert abs(drawn[0] - left) < 1
     assert drawn[2] < left + width * gen.SQUEEZE / 100 + 0.5            # narrower than its image
     # The image has marked content of its own, owned by an /Artifact
@@ -349,11 +349,11 @@ def test_an_invisible_run_is_an_image_under_transparent_narrower_characters():
 
 
 def test_joined_invisible_runs_draw_overlapping_images_and_characters_apart():
-    cell = [Run("AC", invisible=True), Run("GHJ", invisible=True, joined=True)]
+    cell = [Run("PL", invisible=True), Run("ANK", invisible=True, joined=True)]
     data = tagged_pdf([[["Value", cell]]])
     images = sorted(o["bounds"] for o in _objects(data) if o["kind"] == "image")
     assert len(images) == 2 and images[1][0] < images[0][2]            # overlapping images
-    gap = _box(data, "G")[0] - _box(data, "C")[2]
+    gap = _box(data, "A")[0] - _box(data, "L")[2]
     assert gap > 2 and any(g and c == " " for c, g, _ in _chars(data))   # the characters are not
 
 
@@ -364,10 +364,10 @@ def test_text_dx_sets_an_invisible_run_s_characters_right_of_its_image():
 
 
 def test_bleed_draws_an_invisible_run_s_image_that_far_past_its_width():
-    data = tagged_pdf([[["Value", Run("ACGHJ@Widget", invisible=True, bleed=5.0)]]])
+    data = tagged_pdf([[["Value", Run("PalletRack", invisible=True, bleed=5.0)]]])
     (image,) = [o for o in _objects(data) if o["kind"] == "image"]
     left, _, right, _ = image["bounds"]
-    assert abs(right - left - (gen._width("ACGHJ@Widget") + 5.0)) < 0.01
+    assert abs(right - left - (gen._width("PalletRack") + 5.0)) < 0.01
 
 
 def test_a_blank_before_a_run_is_an_invisible_space_object_of_its_own_between_the_runs():
@@ -406,13 +406,13 @@ def test_wrap_header_false_leaves_the_running_header_out_and_pdfium_generates_a_
 # -- tagged_pdfgen: tagging ----------------------------------------------------------
 
 def test_a_repeated_header_is_drawn_and_tagged_again_at_the_next_page_s_top():
-    rows = [["Group: X"], ["Component", "Opt"], ["Code", "Y"], PAGE_BREAK, ["Name", "N"]]
+    rows = [["Aisle: X"], ["Component", "Opt"], ["Code", "Y"], PAGE_BREAK, ["Name", "N"]]
     data = tagged_pdf([rows], repeat_header=2)
-    assert _drawn(data, 1) == "Group: XComponentOptNameN"
+    assert _drawn(data, 1) == "Aisle: XComponentOptNameN"
     tree = _Tree(data)
     trs = tree.kids(tree.find("Table")[0])
     assert [tree.page(tr) for tr in trs] == [0, 0, 0, 1, 1, 1]
-    assert [_text_of(data, tree, tr, tree.page(tr)) for tr in trs[3:]] == ["Group: X", "ComponentOpt", "NameN"]
+    assert [_text_of(data, tree, tr, tree.page(tr)) for tr in trs[3:]] == ["Aisle: X", "ComponentOpt", "NameN"]
 
 
 def test_a_row_filed_in_another_table_is_drawn_in_place_and_tagged_there():
@@ -455,7 +455,7 @@ def test_a_merged_cell_going_on_over_a_page_is_open_at_the_break_beside_a_closed
 
 
 def test_a_cell_over_columns_carries_its_colspan_unless_told_not_to():
-    data = tagged_pdf([[[{"text": "Group: X", "cols": 2}], ["Code", "Y"],
+    data = tagged_pdf([[[{"text": "Aisle: X", "cols": 2}], ["Code", "Y"],
                         [{"text": "", "cols": 2, "colspan": False}, "Node"]]], ruled=True)
     tree = _Tree(data)
     tds = tree.find("TD")
@@ -519,9 +519,9 @@ def test_ruled_widths_place_the_column_borders():
 
 
 def test_a_cell_fill_and_a_border_of_its_own_width_and_colour():
-    cell = {"text": "Message", "fill": (0, 0, 0),
+    cell = {"text": "Parcel", "fill": (0, 0, 0),
             "borders": {"bottom": {"width": 3.0000153, "colour": (0.5, 0.5, 0.5)}}}
-    data = ruled_pdf([[[[cell, "D"], ["KT_CODES", "X"]]]])
+    data = ruled_pdf([[[[cell, "D"], ["Labels", "X"]]]])
     paths = [o for o in _objects(data) if o["kind"] == "path"]
     (fill,) = [o for o in paths if o["bounds"][3] - o["bounds"][1] > 10 and o["bounds"][2] - o["bounds"][0] > 10]
     assert fill["fill"][:3] == (0, 0, 0) and [round(v, 2) for v in fill["bounds"]] == [50, 772, 170, 790]

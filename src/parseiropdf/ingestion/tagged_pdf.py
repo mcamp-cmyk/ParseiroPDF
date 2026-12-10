@@ -51,7 +51,7 @@ _CELLS = {"TD", "TH"}
 # its neighbours with a space: the text of a marked-content sequence (PDFium
 # puts a space wherever the page leaves a gap), of an inline element, or of
 # /ActualText. Word cuts a word into runs where its formatting changes
-# (`KT@` `STOCK_UNI` `T`); joined with spaces, `KT@STOCK_UNIT` was lost.
+# (`PAL` `LET_UNI` `T`); joined with spaces, `PALLET_UNIT` was lost.
 _ACTUAL = "\x00"
 # Elements inside a line of text; anything else is a block and is separated
 # from its neighbours by a space.

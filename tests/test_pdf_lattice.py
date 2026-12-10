@@ -935,7 +935,7 @@ def test_a_title_over_a_box_of_two_cells_heads_no_table():
     p = _page(pdf)
     ys = levels(3)
     rule(p, [40, 90, 160], ys, missing={("v", 1, 0)})
-    write(p, [40, 90, 160], ys, [["Event information", "", ""], ["Isolation zone", "9:00"], ["Call room", "9:30"]],
+    write(p, [40, 90, 160], ys, [["Opening hours", "", ""], ["Loading bay", "9:00"], ["Staff room", "9:30"]],
           bold=(0,))
     page, lines = body(pdf)
     assert lattice_engine(page, lines) == []

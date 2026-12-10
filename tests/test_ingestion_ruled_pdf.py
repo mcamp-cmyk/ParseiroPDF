@@ -29,13 +29,13 @@ def test_cells_come_from_the_borders(tmp_path):
 
 
 def test_text_in_a_cell_keeps_its_words(tmp_path):
-    _, doc = _read(tmp_path, [[[["Value", "KT@PRODUCTLINES Id"]]]])
-    assert _rows(render_markdown(doc)) == ["|Value|KT@PRODUCTLINES Id|"]
+    _, doc = _read(tmp_path, [[[["Value", "CHARACTERISTICS Id"]]]])
+    assert _rows(render_markdown(doc)) == ["|Value|CHARACTERISTICS Id|"]
 
 
 def test_a_merged_cell_spans(tmp_path):
     _, doc = _read(tmp_path, [[[["Type", "Code", "Seq"],
-                                [{"text": "Group: Catalogue, Entries (2)", "cols": 3}],
+                                [{"text": "Aisle 4: garden tools, spades", "cols": 3}],
                                 [{"text": "AX", "rows": 2}, "CRATE", "N/A"],
                                 ["BALE", "N0"]]]])
     table = doc.tables()[0]
@@ -43,7 +43,7 @@ def test_a_merged_cell_spans(tmp_path):
     assert [len(row) for row in table.rows] == [3, 1, 3, 3]
     assert table.rows[2][0].row_span == 2 and table.rows[3][0].continued
     assert _rows(render_markdown(doc)) == [
-        "|Type|Code|Seq|", "|Group: Catalogue, Entries (2)|||",
+        "|Type|Code|Seq|", "|Aisle 4: garden tools, spades|||",
         "|AX|CRATE|N/A|", "||BALE|N0|"]
 
 
@@ -70,9 +70,9 @@ def test_a_heading_between_tables_keeps_them_apart(tmp_path):
 
 
 def test_text_outside_tables_is_paragraphs_in_reading_order(tmp_path):
-    _, doc = _read(tmp_path, [["Group: Catalogue (1)", [["Code", "Y"]], "Remark"]])
+    _, doc = _read(tmp_path, [["Aisle 1: bolts, nuts", [["Code", "Y"]], "Remark"]])
     lines = [l for l in render_markdown(doc).splitlines() if l]
-    assert lines == ["Group: Catalogue (1)", "|Code|Y|", "|---|---|", "Remark"]
+    assert lines == ["Aisle 1: bolts, nuts", "|Code|Y|", "|---|---|", "Remark"]
 
 
 def test_header_and_footer_are_artefacts(tmp_path):
@@ -101,7 +101,7 @@ def test_a_table_of_contents_is_not_text_laid_out_in_columns(tmp_path):
 
 
 def test_a_numbered_list_is_not_text_laid_out_in_columns(tmp_path):
-    items = [("1.", "By day (or filter by day)"), ("2.", "Session Code"), ("3.", "By Order")]
+    items = [("1.", "Pick a colour (or a pattern)"), ("2.", "Enter the quantity"), ("3.", "Add to basket")]
     _, doc = _read(tmp_path, [[[["Code", "Y"]]]], columns=items)
     assert doc.regions == []
 
@@ -127,10 +127,10 @@ def test_ruled_tables_are_detected(tmp_path):
 def test_a_column_with_an_invisible_border_is_found_by_its_alignment(tmp_path):
     """A table draws no border between Opt and Value; every
     row's Value starts at the same x."""
-    _, doc = _read(tmp_path, [[[["Component", "Opt", "Value"], ["Language", "Y", "KT@MATERIAL Id"],
+    _, doc = _read(tmp_path, [[[["Component", "Opt", "Value"], ["Language", "Y", "FURNISHINGS Id"],
                                 ["Value", "Y", "W(40)"], ["Code", "N", "W(3)"]]]], hidden=(2,))
     assert _rows(render_markdown(doc)) == [
-        "|Component|Opt|Value|", "|Language|Y|KT@MATERIAL Id|", "|Value|Y|W(40)|", "|Code|N|W(3)|"]
+        "|Component|Opt|Value|", "|Language|Y|FURNISHINGS Id|", "|Value|Y|W(40)|", "|Code|N|W(3)|"]
 
 
 def test_words_that_happen_to_align_in_a_bordered_cell_do_not_split_it(tmp_path):
@@ -155,9 +155,9 @@ def test_an_invisible_border_another_table_draws_is_used(tmp_path):
     border at that x in another table."""
     _, doc = _read(tmp_path, [[[["Component", "Opt", "Value"], ["Code", "Y", "W(3)"]],
                                "Between",
-                               [["Name", "Required", ""], ["Depot", "Y", "KT@DEPOT"]]]],
+                               [["Name", "Required", ""], ["Depot", "Y", "SHOWROOM"]]]],
                    hidden_in=(1, 2))
-    assert _rows(render_markdown(doc))[2:] == ["|Name|Required||", "|Depot|Y|KT@DEPOT|"]
+    assert _rows(render_markdown(doc))[2:] == ["|Name|Required||", "|Depot|Y|SHOWROOM|"]
 
 
 def test_a_word_hyphenated_over_two_lines_of_a_cell_is_one_word(tmp_path):
@@ -184,10 +184,10 @@ def test_borders_a_few_points_apart_are_not_columns(tmp_path):
     """A table: the Kind/Code header row's borders sit a
     few points off the code row's, so the grid has slivers between them:
     each row is its own drawn cells, as the tagged export of the table."""
-    _, doc = _read(tmp_path, [[[[{"text": "Group: Catalogue, RangeEntry (1)", "cols": 3}],
+    _, doc = _read(tmp_path, [[[[{"text": "Aisle 13: batteries and chargers", "cols": 3}],
                                 {"cells": ["", "Type", "Code", "Seq"], "edges": [50, 80, 172, 265, 410]},
                                 {"cells": ["LABEL", "TRAY", "N/A"], "edges": [50, 170, 268, 410]}]]])
-    assert _rows(render_markdown(doc)) == ["|Group: Catalogue, RangeEntry (1)||||",
+    assert _rows(render_markdown(doc)) == ["|Aisle 13: batteries and chargers||||",
                                            "||Type|Code|Seq|", "|LABEL|TRAY|N/A||"]
 
 
@@ -195,10 +195,10 @@ def test_a_border_one_row_leaves_out_is_still_a_border(tmp_path):
     """A table draws no border between Status and M in that row
     only; the rows above and below draw it."""
     _, doc = _read(tmp_path, [[[["Component", "Opt", "Value"], ["Code", "Y", "W(20)"],
-                                {"cells": ["Status", "Y", "KT@COLOUR"], "edges": [50, 170, 290, 410],
+                                {"cells": ["Status", "Y", "FINISHING"], "edges": [50, 170, 290, 410],
                                  "hidden": [1]},
                                 ["Name", "Y", "W(25)"]]]])
-    assert _rows(render_markdown(doc))[2] == "|Status|Y|KT@COLOUR|"
+    assert _rows(render_markdown(doc))[2] == "|Status|Y|FINISHING|"
 
 
 def test_an_invisible_border_splits_only_the_sub_table_that_shows_it(tmp_path):
@@ -209,12 +209,12 @@ def test_an_invisible_border_splits_only_the_sub_table_that_shows_it(tmp_path):
                                "Between",
                                [{"cells": ["", "Component", "Opt", "Value"], "edges": [50, 70, 170, 290, 410]},
                                 {"cells": ["", "Code", "Y", "W(3)"], "edges": [50, 70, 170, 290, 410]},
-                                {"cells": ["Sub Group: Item"], "edges": [50, 410]},
+                                {"cells": ["Sub Aisle: Item"], "edges": [50, 410]},
                                 dict(sub, cells=["", "Code", "DESC", "N1", "x"]),
                                 dict(sub, cells=["", "Seq", "N/A", "N2", "y"]),
                                 {"cells": ["WAREHOUSES", "BALINGS", "N/A"], "edges": [50, 170, 290, 410]}]]])
     assert _rows(render_markdown(doc))[1:] == ["||Component|Opt|Value||", "||Code|Y|W(3)||",
-                                               "|Sub Group: Item|||||", "||Code|DESC|N1|x|",
+                                               "|Sub Aisle: Item|||||", "||Code|DESC|N1|x|",
                                                "||Seq|N/A|N2|y|", "|WAREHOUSES|BALINGS|N/A|||"]
 
 
@@ -262,9 +262,9 @@ def test_lines_starting_with_a_bare_number_are_still_columns(tmp_path):
 
 
 def test_a_paragraph_that_wraps_back_across_an_x_crosses_it():
-    """A justified Description line can leave a column-wide gap at a border
-    another table draws ("...with the   order of the" / "competitors..."): the
-    text running past the x and wrapping back before it is one paragraph."""
+    """A justified line can leave a column-wide gap at a border another table
+    draws ("...stacked beside the   crate of" / "bottles..."): the text
+    running past the x and wrapping back before it is one paragraph."""
     from parseiropdf.ingestion.ruled_pdf import _crossed
 
     def word(x0, x1, y):            # (x0, x1, centre y, bottom, top)
@@ -278,12 +278,11 @@ def test_a_paragraph_that_wraps_back_across_an_x_crosses_it():
 
 
 def test_a_word_that_overflows_its_cell_stays_in_it(tmp_path):
-    """The message-structure tables set names in narrow cells: `ItemName
-    (2)` runs past its drawn border. A word belongs to the cell it
-    starts in."""
-    _, doc = _read(tmp_path, [[[["ShelfCategoryName(2)", "", "W(25)"],
+    """Tables of product names set them in narrow cells: `ShelfCategoryName`
+    runs past its drawn border. A word belongs to the cell it starts in."""
+    _, doc = _read(tmp_path, [[[["ShelfCategoryName", "", "W(25)"],
                                 ["Code", "", "W(3)"]]]])
-    assert _rows(render_markdown(doc)) == ["|ShelfCategoryName(2)||W(25)|", "|Code||W(3)|"]
+    assert _rows(render_markdown(doc)) == ["|ShelfCategoryName||W(25)|", "|Code||W(3)|"]
 
 
 def test_a_word_that_overflows_its_table_stays_in_its_cell(tmp_path):
@@ -338,7 +337,7 @@ def test_a_thick_border_under_a_header_row_parts_it_off_the_first_row(tmp_path, 
 
 
 def test_a_light_highlight_behind_a_digit_is_no_border(tmp_path, monkeypatch):
-    """Distribution matrices shade a `1` with a light grey box 2.9 pt
+    """Wall charts shade a `1` with a light grey box 2.9 pt
     wide, row after row, so the boxes meet in a line as long as a border:
     as narrow as thick borders, but light, and behind text."""
     import tests.ruled_pdfgen as gen
@@ -352,17 +351,17 @@ def test_a_light_highlight_behind_a_digit_is_no_border(tmp_path, monkeypatch):
         draw(out, runs, x, y)
 
     monkeypatch.setattr(gen, "_text", shaded)
-    _, doc = _read(tmp_path, [[[["Delegate", "Office"], ["1", "H"], ["1", "B"], ["1", "H"]]]])
-    assert _rows(render_markdown(doc)) == ["|Delegate|Office|", "|1|H|", "|1|B|", "|1|H|"]
+    _, doc = _read(tmp_path, [[[["Branch", "Floor"], ["1", "H"], ["1", "B"], ["1", "H"]]]])
+    assert _rows(render_markdown(doc)) == ["|Branch|Floor|", "|1|H|", "|1|B|", "|1|H|"]
 
 
 def test_a_chapter_title_on_the_footer_line_is_page_furniture(tmp_path):
     """A document's footer names the section each page belongs to: that text
     repeats on fewer than half the pages, but it sits level with the
     footer every page repeats."""
-    titles = ["Schedule", "Schedule", "Results", "Results", "Entries"]
+    titles = ["Plants", "Plants", "Tools", "Tools", "Seeds"]
     pages = [[[["Component", "Value"], [f"Code{n}", "W(3)"]]] for n in range(5)]
-    _, doc = _read(tmp_path, pages, footer="Stock Report - Part A", footer_right=titles)
+    _, doc = _read(tmp_path, pages, footer="Garden shop - leaflet", footer_right=titles)
     body = render_markdown(doc)
     assert not any(t in body for t in set(titles))
     assert {r.text.strip() for r in doc.artefacts} >= set(titles)
@@ -372,22 +371,22 @@ def test_a_footer_a_line_higher_on_some_pages_is_still_page_furniture(tmp_path):
     """A document's footer rises a line where the section name it carries wraps:
     the repeated text is furniture wherever it sits in the page's margin."""
     pages = [[[["Component", "Value"], [f"Code{n}", "W(3)"]]] for n in range(5)]
-    _, doc = _read(tmp_path, pages, footer="Edition XY2031 QFA", footer_raised=(1, 2, 3))
-    assert "Edition" not in render_markdown(doc)
+    _, doc = _read(tmp_path, pages, footer="Leaflet number 4 for spring", footer_raised=(1, 2, 3))
+    assert "Leaflet" not in render_markdown(doc)
 
 
 def test_a_line_beside_furniture_a_fraction_lower_is_furniture_too():
-    """the section name's second line tops at 68.9, the Edition line
+    """the section name's second line tops at 68.9, the leaflet line
     beside it at 69.03 -- either side of a 2 pt bucket's edge."""
     from types import SimpleNamespace as NS
 
     from parseiropdf.ingestion.ruled_pdf import _furniture
 
     def page(index, extra):
-        lines = [NS(box=(72.7, 63.25, 231.8, 69.03), text="Edition XY2031-ABC-0.2 QRS")] + extra
+        lines = [NS(box=(72.7, 63.25, 231.8, 69.03), text="Leaflet number 4 for spring")] + extra
         return NS(index=index, lines=lines)
 
-    pages = [page(0, [NS(box=(463.6, 61.7, 522.7, 68.9), text="discipline update")]),
+    pages = [page(0, [NS(box=(463.6, 61.7, 522.7, 68.9), text="seeds and tools")]),
              page(1, []), page(2, [])]
     assert (0, 1) in _furniture(pages)
 
@@ -537,10 +536,10 @@ def test_a_border_drawn_a_little_off_its_column_still_parts_the_cells(tmp_path):
     edges, off = [50, 170, 290], [50, 172.3, 290]
     rows = _grid_rows(tmp_path, [[[
         {"cells": ["Component", "Value"], "edges": edges}, {"cells": ["Code", "W(3)"], "edges": edges},
-        {"cells": ["Sub Group: X"], "edges": [50, 290]}, {"cells": ["Seq", "N/A"], "edges": off},
-        {"cells": ["Sub Group: Y"], "edges": [50, 290]}, {"cells": ["Value", "N0"], "edges": off}]]])
-    assert rows == [["Component", "Value"], ["Code", "W(3)"], ["Sub Group: X"], ["Seq", "N/A"],
-                    ["Sub Group: Y"], ["Value", "N0"]]
+        {"cells": ["Sub Aisle: X"], "edges": [50, 290]}, {"cells": ["Seq", "N/A"], "edges": off},
+        {"cells": ["Sub Aisle: Y"], "edges": [50, 290]}, {"cells": ["Value", "N0"], "edges": off}]]])
+    assert rows == [["Component", "Value"], ["Code", "W(3)"], ["Sub Aisle: X"], ["Seq", "N/A"],
+                    ["Sub Aisle: Y"], ["Value", "N0"]]
 
 
 def test_double_borders_2_pt_apart_are_one_line(tmp_path):
@@ -555,10 +554,10 @@ def test_borders_3_pt_apart_are_two_columns_each_row_keeps_its_own(tmp_path):
     """Borders further apart than a double line are two
     lines; each row's cells end at its own border, not the other's."""
     _, doc = _read(tmp_path, [[[{"cells": ["Component", "Value"], "edges": [50, 170, 290]},
-                                {"cells": ["Sub Group: X"], "edges": [50, 290]},
+                                {"cells": ["Sub Aisle: X"], "edges": [50, 290]},
                                 {"cells": ["Code", "W(3)"], "edges": [50, 173.5, 290]}]]])
     rows = doc.tables()[0].rows
-    assert [[c.text() for c in row] for row in rows] == [["Component", "Value"], ["Sub Group: X"],
+    assert [[c.text() for c in row] for row in rows] == [["Component", "Value"], ["Sub Aisle: X"],
                                                          ["Code", "W(3)"]]
     assert round(rows[0][1].runs[0].bbox[0], 1) == 170.0 and round(rows[2][1].runs[0].bbox[0], 1) == 173.5
 
@@ -623,37 +622,37 @@ def test_black_shading_standing_off_the_row_s_sides_parts_nothing(tmp_path, monk
 def test_the_lower_rim_of_a_black_header_fill_parts_it_from_the_row_below(tmp_path):
     """A producer draws its header cells black and the border under some of them
     only: the rim of the black shows where the row ends."""
-    rows = [[{"text": "Message", "fill": BLACK, "open": ("bottom",)}, {"text": "D", "fill": BLACK}],
-            [{"text": "KT_CODES", "open": ("top",)}, "X"]]
-    assert _grid_rows(tmp_path, [[rows]]) == [["Message", "D"], ["KT_CODES", "X"]]
+    rows = [[{"text": "Parcel", "fill": BLACK, "open": ("bottom",)}, {"text": "D", "fill": BLACK}],
+            [{"text": "Labels", "open": ("top",)}, "X"]]
+    assert _grid_rows(tmp_path, [[rows]]) == [["Parcel", "D"], ["Labels", "X"]]
 
 
 def test_a_black_header_with_no_border_under_it_is_parted_by_its_edge(tmp_path, monkeypatch):
     """A second table draws no border under its black header
     at all, its cells shaded between their borders."""
     _shaded_as_word(monkeypatch)
-    rows = [[{"text": t, "fill": BLACK, "open": ("bottom",)} for t in ("Trigger", "Message", "D")],
-            [{"text": t, "open": ("top",)} for t in ("Opening", "KT_CODES", "x")], ["Later", "KT_PARCEL", ""]]
-    assert _grid_rows(tmp_path, [[rows]]) == [["Trigger", "Message", "D"], ["Opening", "KT_CODES", "x"],
-                                              ["Later", "KT_PARCEL", ""]]
+    rows = [[{"text": t, "fill": BLACK, "open": ("bottom",)} for t in ("Event", "Parcel", "D")],
+            [{"text": t, "open": ("top",)} for t in ("Opening", "Labels", "x")], ["Later", "Boxes", ""]]
+    assert _grid_rows(tmp_path, [[rows]]) == [["Event", "Parcel", "D"], ["Opening", "Labels", "x"],
+                                              ["Later", "Boxes", ""]]
 
 
 def test_with_no_border_and_no_fill_edge_the_cells_are_one(tmp_path):
     """A border the page omits merges the cells."""
-    rows = [[{"text": "Message", "open": ("bottom",)}, "D"], [{"text": "KT_CODES", "open": ("top",)}, "X"]]
-    assert _grid_rows(tmp_path, [[rows]])[0][0] == "Message KT_CODES"
+    rows = [[{"text": "Parcel", "open": ("bottom",)}, "D"], [{"text": "Labels", "open": ("top",)}, "X"]]
+    assert _grid_rows(tmp_path, [[rows]])[0][0] == "Parcel Labels"
 
 
 def test_black_shading_that_goes_on_across_a_row_s_edge_does_not_part_it(tmp_path, monkeypatch):
     """Two rows shaded black with no border between them
     show one black block: no edge between them."""
     _shaded_as_word(monkeypatch)
-    rows = [[{"text": "Group: X", "fill": BLACK, "open": ("bottom",)},
+    rows = [[{"text": "Aisle: X", "fill": BLACK, "open": ("bottom",)},
              {"text": "", "fill": BLACK, "open": ("bottom",)}],
             [{"text": "Component", "fill": BLACK, "open": ("top",)},
              {"text": "Value", "fill": BLACK, "open": ("top",)}],
             ["Code", "W(3)"]]
-    assert _grid_rows(tmp_path, [[rows]]) == [["Group: X Component", "Value"], ["Code", "W(3)"]]
+    assert _grid_rows(tmp_path, [[rows]]) == [["Aisle: X Component", "Value"], ["Code", "W(3)"]]
 
 
 def test_a_paragraph_s_shading_inside_a_black_cell_parts_nothing(tmp_path, monkeypatch):
@@ -670,8 +669,8 @@ def test_a_black_paragraph_in_a_white_cell_parts_nothing(tmp_path, monkeypatch):
     black bar inside the cell, whose edges are no row's."""
     _shaded_as_word(monkeypatch, paragraph=True, cell=False)
     rows = [[{"text": "Level 1", "fill": BLACK}, {"text": "Level 2", "fill": BLACK}],
-            [{"text": "Catalogue (1)", "cols": 2}]]
-    assert _grid_rows(tmp_path, [[rows]]) == [["Level 1", "Level 2"], ["Catalogue (1)"]]
+            [{"text": "Garden chairs", "cols": 2}]]
+    assert _grid_rows(tmp_path, [[rows]]) == [["Level 1", "Level 2"], ["Garden chairs"]]
 
 
 def test_a_black_header_keeps_every_column_its_text_shows(tmp_path, monkeypatch):
@@ -682,10 +681,10 @@ def test_a_black_header_keeps_every_column_its_text_shows(tmp_path, monkeypatch)
     _shaded_as_word(monkeypatch)
     rows = [{"cells": ["Level 1", "Level 2", "Level 3", "Level 4"], "edges": [50, 130, 210, 290, 370],
              "fill": BLACK},
-            {"cells": ["Catalogue (1)"], "edges": [50, 370]},
+            {"cells": ["Garden chairs"], "edges": [50, 370]},
             {"cells": ["", "Gen"], "edges": [50, 130, 370]}]
     assert _grid_rows(tmp_path, [[rows]]) == [["Level 1", "Level 2", "Level 3", "Level 4"],
-                                              ["Catalogue (1)"], ["", "Gen"]]
+                                              ["Garden chairs"], ["", "Gen"]]
 
 
 _INDENT_EDGES = [50, 81.2, 170, 290, 410]
@@ -847,16 +846,17 @@ def _interrupted(text_run, edge: float):
 
 
 def test_a_wide_gap_over_a_border_other_rows_draw_does_not_split_a_cell(tmp_path):
-    """A tree of nodes: a node and its count printed with a
+    """A list of items: an item's name and its count printed with a
     7.4 pt gap, the border the rows above and below draw 6.1 pt after the
-    element: `(` stands 1.3 pt past it, less than any cell's text stands
+    name: `(` stands 1.3 pt past it, less than any cell's text stands
     off its border (3 pt here): not a cell's text."""
     from tests import ruled_pdfgen
     from tests.tagged_pdfgen import _width
 
-    run = Run("WidgetEntries (1)", gap=(13, 7.4 - _width(" ")))
-    rows = _grid_rows(tmp_path, _interrupted(run, 50 + ruled_pdfgen.PAD + _width("SampleElement") + 6.1))
-    assert rows[2] == ["WidgetEntries (1)", "x"]
+    name = "Garden chairs"
+    run = Run(f"{name} (12 pcs)", gap=(len(name), 7.4 - _width(" ")))
+    rows = _grid_rows(tmp_path, _interrupted(run, 50 + ruled_pdfgen.PAD + _width(name) + 6.1))
+    assert rows[2] == [f"{name} (12 pcs)", "x"]
 
 
 def test_a_label_close_past_a_border_over_an_empty_column_is_split(tmp_path):
@@ -883,9 +883,9 @@ def test_text_that_lines_up_with_the_column_a_row_leaves_unruled_is_still_split(
     edges = [50, 170, 290, 410]
     rows = [{"cells": ["Component", "Opt", "Value"], "edges": edges},
             {"cells": ["Code", "Y", "W(20)"], "edges": edges},
-            {"cells": ["Status", "Y", "KT@COLOUR"], "edges": edges, "hidden": [1]},
+            {"cells": ["Status", "Y", "FINISHING"], "edges": edges, "hidden": [1]},
             {"cells": ["Name", "Y", "W(25)"], "edges": edges}]
-    assert _grid_rows(tmp_path, [[rows]])[2] == ["Status", "Y", "KT@COLOUR"]
+    assert _grid_rows(tmp_path, [[rows]])[2] == ["Status", "Y", "FINISHING"]
 
 
 def test_text_at_the_padding_is_split_though_the_column_s_text_stands_further_in(tmp_path):
@@ -894,20 +894,20 @@ def test_text_at_the_padding_is_split_though_the_column_s_text_stands_further_in
     padding, and its `M` stands that far past the border."""
     edges = [50, 170, 290, 410]
     rows = [{"cells": ["Component", "        Opt", "Value"], "edges": edges},
-            {"cells": ["Status", "Y", "KT@COLOUR"], "edges": edges, "hidden": [1]},
+            {"cells": ["Status", "Y", "FINISHING"], "edges": edges, "hidden": [1]},
             {"cells": ["Name", "        Y", "W(25)"], "edges": edges}]
-    assert _grid_rows(tmp_path, [[rows]])[1] == ["Status", "Y", "KT@COLOUR"]
+    assert _grid_rows(tmp_path, [[rows]])[1] == ["Status", "Y", "FINISHING"]
 
 
 def test_the_edge_of_light_shading_is_left_as_the_borders_say(tmp_path):
-    """Today's behaviour kept: only a dark shading's edge is taken for a
+    """Only a dark shading's edge is taken for a
     border; a light grey header whose border under it is left out is still
-    one cell with the row below (the grey bars and indents of the Data
-    Such reports are drawn with their borders)."""
+    one cell with the row below (the grey bars and indents of
+    such reports are drawn with their borders)."""
     grey = (0.7, 0.7, 0.7)
-    rows = [[{"text": "Message", "fill": grey, "open": ("bottom",)}, {"text": "D", "fill": grey}],
-            [{"text": "KT_CODES", "open": ("top",)}, "X"]]
-    assert _grid_rows(tmp_path, [[rows]])[0][0] == "Message KT_CODES"
+    rows = [[{"text": "Parcel", "fill": grey, "open": ("bottom",)}, {"text": "D", "fill": grey}],
+            [{"text": "Labels", "open": ("top",)}, "X"]]
+    assert _grid_rows(tmp_path, [[rows]])[0][0] == "Parcel Labels"
 
 
 def test_a_row_s_text_set_in_from_its_border_does_not_hide_the_padding(tmp_path):
@@ -986,7 +986,7 @@ def test_a_border_more_than_min_gap_off_its_cluster_s_line_is_not_snapped_onto_i
     line (chained to it through a border 2.4 pt nearer) is not the line;
     taken for it, the row's value, which starts before the line, would go
     into the property's cell beside an empty one. The row reads as one
-    cell, as it did before snapping."""
+    cell."""
     rows = [{"cells": ["Code", "W(3)abc"], "edges": [50, 170, 290]},
             {"cells": ["Beta", "Two"], "edges": [50, 172.4, 290]},
             {"cells": ["Gamma", "Three"], "edges": [50, 174.8, 290]}]
@@ -1334,7 +1334,7 @@ def test_text_a_tab_past_a_line_inside_a_frame_stays_the_frame_s(tmp_path):
 
 
 def _merged_over_two(cell):
-    return [[{"text": "Z51", "rows": 2}, {**cell, "rows": 2}, "2HBC"], ["IAFA"]]
+    return [[{"text": "Mug", "rows": 2}, {**cell, "rows": 2}, "Lamp"], ["Vase"]]
 
 
 def test_a_merged_cell_keeps_the_text_set_on_each_row_s_line_apart(tmp_path):
@@ -1358,8 +1358,8 @@ def _merged_with_second_line_at(tmp_path, base: float):
     as some producers draw theirs (2.16-2.4 pt)."""
     xs = (50, 170, 290, 410)
     ops = [_vl(x, 674, 700) for x in xs] + [_hl(50, 410, 700), _hl(50, 410, 674), _hl(170, 410, 687)]
-    ops += [_txt(53, 690, "Draft one"), _txt(53, base, "Draft two"), _txt(173, 690, "2HBC"),
-            _txt(173, 677, "IAFA"), _txt(293, 675, "B")]
+    ops += [_txt(53, 690, "Draft one"), _txt(53, base, "Draft two"), _txt(173, 690, "Lamp"),
+            _txt(173, 677, "Vase"), _txt(293, 675, "B")]
     return read_ruled_pdf(_drawn_pdf(tmp_path, ops), join_split_rows=False, shading=True).tables()[0]
 
 
@@ -1368,7 +1368,7 @@ def _merged_with_only_text_at(tmp_path, y: float, options: dict = {"join_split_r
     the next column's own text) with one text drawn at `y`: none on row 1."""
     xs = (50, 170, 290)
     ops = [_vl(x, 674, 700) for x in xs] + [_hl(50, 290, 700), _hl(50, 290, 674), _hl(170, 290, 687)]
-    ops += [_txt(53, y, "Draft two"), _txt(173, 690, "2HBC"), _txt(173, 677, "IAFA")]
+    ops += [_txt(53, y, "Draft two"), _txt(173, 690, "Lamp"), _txt(173, 677, "Vase")]
     return read_ruled_pdf(_drawn_pdf(tmp_path, ops), **options).tables()[0]
 
 
@@ -1447,20 +1447,20 @@ def test_a_border_one_row_leaves_out_is_recorded_on_the_cells_it_parts(tmp_path)
     nothing."""
     edges = [50, 170, 290, 410]
     rows = _added(tmp_path, [[[["Component", "Opt", "Value"], ["Code", "Y", "W(20)"],
-                               {"cells": ["Status", "Y", "KT@COLOUR"], "edges": edges, "hidden": [1]},
+                               {"cells": ["Status", "Y", "FINISHING"], "edges": edges, "hidden": [1]},
                                ["Name", "Y", "W(25)"]]]])
     assert rows[2] == [("Status", {"right": "interrupted"}), ("Y", {"left": "interrupted"}),
-                       ("KT@COLOUR", {})]
+                       ("FINISHING", {})]
     assert all(not added for row in rows[:2] + rows[3:] for _, added in row)
 
 
 def test_a_column_split_where_the_rows_text_aligns_is_recorded_in_every_row(tmp_path):
     """The border no row draws, found by the rows' alignment : both
     cells it parts record it, in each row it runs through."""
-    rows = _added(tmp_path, [[[["Component", "Opt", "Value"], ["Language", "Y", "KT@MATERIAL Id"],
+    rows = _added(tmp_path, [[[["Component", "Opt", "Value"], ["Language", "Y", "FURNISHINGS Id"],
                                ["Value", "Y", "W(40)"], ["Code", "N", "W(3)"]]]], hidden=(2,))
     assert [[text for text, _ in row] for row in rows] == [
-        ["Component", "Opt", "Value"], ["Language", "Y", "KT@MATERIAL Id"], ["Value", "Y", "W(40)"],
+        ["Component", "Opt", "Value"], ["Language", "Y", "FURNISHINGS Id"], ["Value", "Y", "W(40)"],
         ["Code", "N", "W(3)"]]
     for row in rows:
         assert row[0][1] == {}
@@ -1484,13 +1484,13 @@ def test_with_a_rule_off_its_border_is_neither_added_nor_recorded(tmp_path, monk
     if rule == "_find_interrupted_borders":
         edges = [50, 170, 290, 410]
         rows = _added(tmp_path, [[[["Component", "Opt", "Value"], ["Code", "Y", "W(20)"],
-                                   {"cells": ["Status", "Y", "KT@COLOUR"], "edges": edges, "hidden": [1]},
+                                   {"cells": ["Status", "Y", "FINISHING"], "edges": edges, "hidden": [1]},
                                    ["Name", "Y", "W(25)"]]]])
         assert rows[2][0][0] == "Status Y"
     else:
-        rows = _added(tmp_path, [[[["Component", "Opt", "Value"], ["Language", "Y", "KT@MATERIAL Id"],
+        rows = _added(tmp_path, [[[["Component", "Opt", "Value"], ["Language", "Y", "FURNISHINGS Id"],
                                    ["Value", "Y", "W(40)"], ["Code", "N", "W(3)"]]]], hidden=(2,))
-        assert rows[1][1][0] == "Y KT@MATERIAL Id"
+        assert rows[1][1][0] == "Y FURNISHINGS Id"
     assert all(not added for row in rows for _, added in row)
 
 
@@ -1499,7 +1499,7 @@ def test_the_record_of_an_added_border_is_in_the_model_file(tmp_path):
     no key."""
     from parseiropdf.docmodel.model import Cell, Document
 
-    doc = _read(tmp_path, [[[["Component", "Opt", "Value"], ["Language", "Y", "KT@MATERIAL Id"],
+    doc = _read(tmp_path, [[[["Component", "Opt", "Value"], ["Language", "Y", "FURNISHINGS Id"],
                              ["Value", "Y", "W(40)"], ["Code", "N", "W(3)"]]]], hidden=(2,))[1]
     again = Document.from_json(doc.to_json())
     assert [[c.added_borders for c in row] for row in again.tables()[0].rows] == \
