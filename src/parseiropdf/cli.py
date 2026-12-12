@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .api import FORMATS, MODES, ConversionError, convert, parse_pages
+from .api import FORMATS, MODES, ConversionError, _read, _text, parse_pages
 from .verification import SECOND_READERS
 
 
@@ -38,6 +38,10 @@ def build_parser() -> argparse.ArgumentParser:
                         help="with --verify: the reading to compare with; auto: the drawn borders or pdf-inspector "
                              "(markitdown for Word); docling: Docling (pip install 'parseiropdf[docling]'); none: "
                              "skip it, which leaves the reading unverified")
+    parser.add_argument("--corrections", type=Path, metavar="FILE",
+                        help="a YAML file of reviewed corrections to apply to the document reader's reading (cells "
+                             "to replace or move, tables that are not tables, flags accepted); a stale or refused "
+                             "entry is reported on standard error")
     parser.add_argument("--version", action="version", version=f"parseiropdf {__version__}")
     return parser
 
@@ -48,14 +52,18 @@ def main(argv: list[str] | None = None) -> int:
     to = args.to or ("json" if args.output is not None and args.output.suffix.lower() == ".json" else "md")
     try:
         parse_pages(args.pages)
-        text = convert(args.input, to=to, mode=args.mode, pages=args.pages, header_mm=args.header_mm,
-                       footer_mm=args.footer_mm, shading=args.shading, verify=args.verify,
-                       second_reader=args.second_reader)
+        result, markdown = _read(args.input, args.mode, args.pages, args.header_mm, args.footer_mm, args.shading,
+                                 args.verify, args.second_reader, args.corrections)
     except ValueError as exc:
         parser.error(str(exc))
     except ConversionError as exc:
         print(f"parseiropdf: {exc}", file=sys.stderr)
         return 1
+    done = result.get("corrections", {})
+    for how, entries in (("is stale", done.get("stale", [])), ("was refused", done.get("refused", []))):
+        for entry in entries:
+            print(f"parseiropdf: correction {entry['id']} {how}: {entry['detail']}", file=sys.stderr)
+    text = _text(result, markdown, to)
     if args.output is None:
         sys.stdout.reconfigure(encoding="utf-8")
         sys.stdout.write(text)

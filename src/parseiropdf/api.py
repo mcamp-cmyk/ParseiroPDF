@@ -9,7 +9,8 @@ places and the lines the page draws.
 
 `mode="auto"`: the document reader when it can read the file, the page reader otherwise.
 
-`verify=True` checks the document reader's reading (verification.py) and adds what the checks found.
+`verify=True` checks the document reader's reading (verification.py) and adds what the checks found;
+`corrections` applies reviewed corrections to it (docmodel/corrections.py).
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ import re
 import sys
 from pathlib import Path
 
+from .docmodel.corrections import apply_corrections, load_corrections, resolve_flags
 from .docmodel.markdown import read_markdown
 from .docmodel.model import Cell, Document, Heading, Paragraph, Run, Table
 from .docmodel.render import render_markdown
@@ -26,7 +28,8 @@ from .pdf.bands import PageLayout
 from .pdf.body_table import LAYERS, read_body_tables
 from .pdf.document import Box, PdfDocument, PdfUnreadable, baseline_rows, read_pdf
 from .pdf.reading import Layer
-from .verification import SECOND_READERS, VERIFIED_READERS, closing_line, read_flags, unverifiable, verdict
+from .verification import (SECOND_READERS, VERIFIED_READERS, closing_line, corrections_stage, read_flags,
+                           unverifiable, verdict)
 
 # Version of the JSON form, bumped when a key is removed or changes its meaning.
 FORMAT_VERSION = 1
@@ -73,7 +76,7 @@ def _starts_as_pdf(path: Path) -> bool:
 
 def parse(path, mode: str = "auto", pages=None, *, header_mm: float | None = None,
           footer_mm: float | None = None, shading: bool = False, verify: bool = False,
-          second_reader: str = "auto") -> dict:
+          second_reader: str = "auto", corrections=None) -> dict:
     """The file at `path` read as data: the JSON form of the README, as a dict.
 
     `mode`: "auto", "document" or "tables". `pages`: "1-3,7", or numbers; None for every page (PDFs only: a Word
@@ -83,31 +86,63 @@ def parse(path, mode: str = "auto", pages=None, *, header_mm: float | None = Non
     kept; by default such a fill marks the text on it deleted or inserted, and deleted text is left out.
     `verify`: check the reading of the whole document, whatever `pages`, and add the result under "verification";
     `second_reader`: "auto" (the drawn borders or a converter), "docling", or "none" to skip the second reading.
-    Raises ConversionError when the file cannot be read."""
-    return _read(path, mode, pages, header_mm, footer_mm, shading, verify, second_reader)[0]
+    `corrections`: a corrections file (a path) or its entries (a list), applied to the document reader's reading of
+    the whole document; what applied, went stale or was refused is under "corrections". Raises ValueError for a
+    malformed corrections file, ConversionError when the file cannot be read."""
+    return _read(path, mode, pages, header_mm, footer_mm, shading, verify, second_reader, corrections)[0]
 
 
 def _read(path, mode: str, pages, header_mm: float | None, footer_mm: float | None, shading: bool = False,
-          verify: bool = False, second_reader: str = "auto") -> tuple[dict, str]:
-    """The result as data and as Markdown, with its verification when asked for."""
+          verify: bool = False, second_reader: str = "auto", corrections=None) -> tuple[dict, str]:
+    """The result as data and as Markdown, with its corrections and verification when asked for."""
     if second_reader not in SECOND_READERS:
         raise ValueError(f"second_reader must be among {', '.join(SECOND_READERS)}, not {second_reader!r}")
-    result, markdown, doc = _read_file(path, mode, pages, header_mm, footer_mm, shading)
+    entries = None if corrections is None else load_corrections(corrections)
+    found: dict = {}
+
+    def amend(doc: Document) -> None:
+        """Check the document reader's reading as read, then correct it."""
+        if verify and doc.reader in VERIFIED_READERS:
+            found["flags"], found["stages"] = read_flags(doc, path, second_reader)
+        if entries is not None:
+            unchecked = found["stages"]["second-reading"]["unchecked"] if "stages" in found else ()
+            found["applied"], found["left"] = apply_corrections(doc, entries, unchecked)
+
+    result, markdown, _ = _read_file(path, mode, pages, header_mm, footer_mm, shading, amend)
+    if entries is not None:
+        result["corrections"] = _corrections_result(entries, found, result["reader"])
     if not verify:
         return result, markdown
-    if doc is None or doc.reader not in VERIFIED_READERS:
+    if "stages" not in found:
         check = unverifiable(result["reader"])
     else:
-        flags, stages = read_flags(doc, path, second_reader)
-        check = verdict(stages, flags, flags, [], [])
+        flags, stages = found["flags"], found["stages"]
+        unresolved, notes, resolved = flags, [], []
+        if entries is not None:
+            unresolved, notes, resolved = resolve_flags(flags, entries, found["applied"])
+            unresolved = unresolved + found["left"]
+            stages["corrections"] = corrections_stage(entries, found["applied"], found["left"])
+        check = verdict(stages, flags, unresolved, resolved, notes)
     result["verification"] = check
     body = markdown.rstrip("\n")
     return result, (body + "\n\n" if body else "") + closing_line(check) + "\n"
 
 
-def _read_file(path, mode: str, pages, header_mm: float | None, footer_mm: float | None,
-               shading: bool) -> tuple[dict, str, Document | None]:
-    """The result as data and as Markdown, and the document reader's reading when it read the file."""
+def _corrections_result(entries: list, found: dict, reader: str) -> dict:
+    if "applied" not in found:
+        return {"applied": [], "stale": [], "refused": [{"id": c.id, "detail": f"the {reader} reading takes no "
+                                                                                 "corrections"} for c in entries]}
+
+    def listed(*checks):
+        return [{"id": f.anchor["correction"], "detail": f.detail} for f in found["left"] if f.check in checks]
+    return {"applied": found["applied"], "stale": listed("correction-stale"),
+            "refused": listed("correction-invalid", "correction-conflict")}
+
+
+def _read_file(path, mode: str, pages, header_mm: float | None, footer_mm: float | None, shading: bool,
+               amend=None) -> tuple[dict, str, Document | None]:
+    """The result as data and as Markdown, and the document reader's reading when it read the file. `amend(doc)`
+    is called on that reading before it is shown."""
     if mode not in MODES:
         raise ValueError(f"mode must be among {', '.join(MODES)}, not {mode!r}")
     path = Path(path)
@@ -133,7 +168,11 @@ def _read_file(path, mode: str, pages, header_mm: float | None, footer_mm: float
                 f"{path.name}: the document reader finds no tagged tables and no ruled tables to read; "
                 "mode 'tables' reads the page")
     if doc is not None:
-        return *_document_result(doc, path.name, wanted), doc
+        # The tables as read: corrections and flags count them so, a table a correction removed included.
+        index = {id(table): k for k, table in enumerate(doc.tables())}
+        if amend is not None:
+            amend(doc)
+        return *_document_result(doc, path.name, wanted, index), doc
     if not paged:
         return *_converted_result(path, wanted), None
     try:
@@ -151,12 +190,15 @@ def _read_file(path, mode: str, pages, header_mm: float | None, footer_mm: float
 
 def convert(path, to: str = "md", mode: str = "auto", pages=None, *, header_mm: float | None = None,
             footer_mm: float | None = None, shading: bool = False, verify: bool = False,
-            second_reader: str = "auto") -> str:
+            second_reader: str = "auto", corrections=None) -> str:
     """The file at `path` as Markdown (`to="md"`) or JSON (`to="json"`); the arguments are those of `parse`. With
     `verify`, the Markdown ends with a comment saying whether the reading is verified, and why not."""
     if to not in FORMATS:
         raise ValueError(f"to must be among {', '.join(FORMATS)}, not {to!r}")
-    result, markdown = _read(path, mode, pages, header_mm, footer_mm, shading, verify, second_reader)
+    return _text(*_read(path, mode, pages, header_mm, footer_mm, shading, verify, second_reader, corrections), to)
+
+
+def _text(result: dict, markdown: str, to: str) -> str:
     return json.dumps(result, ensure_ascii=False, indent=2) + "\n" if to == "json" else markdown
 
 
@@ -179,17 +221,21 @@ def _cell(cell: Cell) -> dict:
     return out
 
 
-def _document_table(block: Table, page: int | None) -> dict:
+def _document_table(block: Table, page: int | None, index: int) -> dict:
     first, *rest = block.rows
     header, column = [], 0
     for cell in first:
         header.append({"text": "" if cell.continued else cell.text(), "first": column,
                        "last": column + cell.col_span - 1, "tier": 0})
         column += cell.col_span
-    return {"type": "table", "page": page, "header": header, "rows": [[_cell(c) for c in row] for row in rest]}
+    return {"type": "table", "page": page, "index": index, "header": header,
+            "rows": [[_cell(c) for c in row] for row in rest]}
 
 
-def _document_result(doc: Document, source: str, wanted: list[int] | None) -> tuple[dict, str]:
+def _document_result(doc: Document, source: str, wanted: list[int] | None,
+                     index: dict[int, int] | None = None) -> tuple[dict, str]:
+    """`index`: each table's number among the tables as read, by its id; by default as `doc` holds them."""
+    index = index or {id(table): k for k, table in enumerate(doc.tables())}
     kept, current = [], None
     for block in doc.blocks:
         page = _block_page(block)
@@ -205,7 +251,7 @@ def _document_result(doc: Document, source: str, wanted: list[int] | None) -> tu
         if not pages or pages[-1]["number"] != page:
             pages.append({"number": page, "blocks": []})
         if isinstance(block, Table):
-            entry = _document_table(block, page)
+            entry = _document_table(block, page, index[id(block)])
         elif isinstance(block, Heading):
             entry = {"type": "heading", "level": block.level, "text": block.text()}
         else:

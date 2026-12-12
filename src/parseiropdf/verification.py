@@ -155,6 +155,21 @@ def _unchecked_reason(unchecked: list[dict], reader: str) -> str:
     return " and ".join(parts) + ": never compared"
 
 
+def corrections_stage(corrections: list, applied: list[str], left: list[Flag]) -> dict:
+    """The corrections, one batch: performed when every entry applied, partial when some are stale, unavailable when
+    the batch was refused and none applied."""
+    refused = [f for f in left if f.check in ("correction-invalid", "correction-conflict")]
+    stale = [f for f in left if f.check == "correction-stale"]
+    if refused:
+        state, reasons = UNAVAILABLE, [f"the batch was refused ({_plural(len(refused), 'problem')}): none of its "
+                                       f"{len(corrections)} entries is applied"]
+    elif stale:
+        state, reasons = PARTIAL, [f"{len(stale)} entr{'ies' if len(stale) != 1 else 'y'} stale: not applied"]
+    else:
+        state, reasons = PERFORMED, []
+    return stage(state, reasons=reasons, entries=len(corrections), applied=len(applied))
+
+
 def _paged(record: dict) -> dict:
     """`record` with its pages counted from 1, as the JSON counts them (the reading counts from 0)."""
     return {k: v + 1 if k in ("page", "table_page") and isinstance(v, int) else v for k, v in record.items()}
@@ -178,7 +193,8 @@ def verdict(stages: dict[str, dict], flags: list[Flag], unresolved: list[Flag], 
     shown = {name: {**record, "unchecked": [_paged(u) for u in record["unchecked"]]} for name, record in stages.items()}
     return {"verified": not reasons, "reasons": reasons, "stages": shown,
             "flags": [_paged(f.to_json()) for f in flags], "unresolved": [_paged(f.to_json()) for f in unresolved],
-            "resolved": list(resolved), "notes": [_paged(f.to_json()) for f in notes]}
+            "resolved": [{**r, "flag": _paged(r["flag"])} for r in resolved],
+            "notes": [_paged(f.to_json()) for f in notes]}
 
 
 def closing_line(check: dict) -> str:
