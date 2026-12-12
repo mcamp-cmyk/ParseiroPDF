@@ -29,7 +29,7 @@ def _table(header: list[str], rows: list[list[str]]) -> Table:
 def read_schema(path: Path, *, source: str | None = None) -> Document:
     """The schema at `path`: Heading "Elements" and a table [Element, Type, Min, Max, In], Heading "Attributes" and
     a table [Attribute, Type, Use, In], in the order the file declares them. A declaration by `ref` is named by its
-    ref; an inline type leaves Type empty; Min and Max default to 1 and are empty at the top level, where they do
+    ref; an inline type leaves Type empty; Min and Max default to 1 and are empty for a top-level declaration, where they do
     not apply; Use defaults to optional. In: the named declaration around it, else "(top level)"."""
     from lxml import etree
 

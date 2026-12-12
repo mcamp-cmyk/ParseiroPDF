@@ -118,7 +118,7 @@ def _read(path, mode: str, pages, header_mm: float | None, footer_mm: float | No
         if mode != "auto":
             raise
         # Neither reader reads the file: the converters may. If they cannot either, the page reader's reason
-        # is the one to give.
+        # is the reason given.
         try:
             return _converted_result(path, wanted)
         except ConversionError:

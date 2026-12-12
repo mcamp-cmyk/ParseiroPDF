@@ -108,7 +108,7 @@ def join_page_split_rows(blocks: list, *, second_reading: bool = False) -> int:
 def _above(rows: list, repeats_from: tuple[int, ...]) -> list:
     """The row a row below `rows` may continue: the last, or the one before
     the last rows when those repeat the table's first rows at a page's top,
-    from one of the rows `repeats_from` names; before each page's repeat in
+    from a row `repeats_from` names; before each page's repeat in
     turn when the row runs over several pages."""
     end = len(rows)
     while True:

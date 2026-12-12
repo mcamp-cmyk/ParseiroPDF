@@ -392,7 +392,7 @@ def test_the_second_reading_joins_a_part_under_a_repeat_that_starts_a_table():
 def test_the_second_reading_keeps_a_tree_under_repeated_level_headings():
     """A structure tree has no borders between its rows: the ruled grid reads it as one row
     on each page, under the "Level" headings each page repeats. The tree on the next page is
-    no part of the row before."""
+    not a piece of the row before."""
     levels = ("Level 1", "Level 2", "Level 3")
     first = Table([_row(*levels), _row("Root (0,1)", "Kind", "Group")])
     second = Table([_row(*levels, page=1), _row("", "Extra (0,N)", "Code", page=1)], 1)

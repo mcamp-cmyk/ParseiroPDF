@@ -33,7 +33,7 @@ def table_cells(line: str) -> list[str]:
 
 def read_markdown(markdown: str, *, source: str, reader: str, sha256: str = "") -> Document:
     """`markdown` as a Document: an ATX heading is a Heading, a run of `|` lines a Table (its `|---|` line left
-    out), and the other lines, up to a blank line, one Paragraph."""
+    out), and the remaining lines, up to a blank line, one Paragraph."""
     blocks: list = []
     rows: list[list[Cell]] = []
     lines: list[str] = []

@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** ParseiroPDF reads, checks and corrects any document the way the validator it came from does, through the
-same command and the same two calls.
+same command and both calls.
 
 **Architecture:** Port the validator's general modules (`<V>` = the validator checkout, read only, never written) into
 `src/parseiropdf/`, scrubbed of family-specific code and examples; add small readers for `.xlsx`, `.xsd`, `.md`; wire
@@ -107,7 +107,7 @@ markitdown[docx]; optional extra `docling`.
 
 - [ ] Tests from Review Focus 3; a two-sheet workbook gives two headings and tables in sheet order; an XSD with a
   top-level element, a named complexType holding an element with `maxOccurs="unbounded"` and a required attribute
-  gives the rows exactly; `--pages 1` on any of the three → `ConversionError` "has no pages"; `mode="tables"` →
+  gives the rows exactly; `--pages 1` on each of these three kinds → `ConversionError` "has no pages"; `mode="tables"` →
   `ConversionError`.
 - [ ] Implement; `pytest -q`; commit.
 

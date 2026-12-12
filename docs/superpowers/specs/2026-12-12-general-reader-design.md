@@ -1,6 +1,6 @@
 # ParseiroPDF as an all-in-one general reader: design
 
-Date: 2026-12-12. Status: approved by the owner ("go with the general reader, run with it").
+Date: 2026-12-12. Status: the owner approved it ("go with the general reader, run with it").
 
 ## Intent
 
@@ -11,7 +11,7 @@ the project it came from. Work happens only in this repository; the validator st
 ## Goals
 
 - The validator's general reading pipeline, ported: what reads a file, what checks the reading, what corrects it.
-- More file kinds through the same command and the same two calls (`convert`, `parse`).
+- More file kinds through one command and both calls (`convert`, `parse`).
 - Every new dependency installed by `pip install .` except the very large one (Docling), which is an extra.
 
 ## Non-goals

@@ -34,7 +34,7 @@ def _shape(doc):
     return [b.text() if isinstance(b, Heading) else [[c.text() for c in row] for row in b.rows] for b in doc.blocks]
 
 
-def test_the_elements_and_the_attributes_a_schema_declares(tmp_path):
+def test_a_schema_s_declared_elements_and_attributes(tmp_path):
     doc = read_schema(_write(tmp_path))
     assert doc.reader == "schema"
     assert _shape(doc) == [
