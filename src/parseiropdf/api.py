@@ -10,7 +10,8 @@ places and the lines the page draws.
 `mode="auto"`: the document reader when it can read the file, the page reader otherwise.
 
 `verify=True` checks the document reader's reading (verification.py) and adds what the checks found;
-`corrections` applies reviewed corrections to it (docmodel/corrections.py).
+`corrections` applies reviewed corrections to it (docmodel/corrections.py). The result gives the document's title
+and edition when found (edition.py), and with `sections=True` its Markdown split at its headings (sections.py).
 """
 from __future__ import annotations
 
@@ -23,11 +24,13 @@ from .docmodel.corrections import apply_corrections, load_corrections, resolve_f
 from .docmodel.markdown import read_markdown
 from .docmodel.model import Cell, Document, Heading, Paragraph, Run, Table
 from .docmodel.render import render_markdown
+from .edition import edition_of, title_of
 from .ingestion.convert import ConversionError, content_hash, read_structured, to_markdown
 from .pdf.bands import PageLayout
 from .pdf.body_table import LAYERS, read_body_tables
 from .pdf.document import Box, PdfDocument, PdfUnreadable, baseline_rows, read_pdf
 from .pdf.reading import Layer
+from .sections import split_sections
 from .verification import (SECOND_READERS, VERIFIED_READERS, closing_line, corrections_stage, read_flags,
                            unverifiable, verdict)
 
@@ -76,7 +79,7 @@ def _starts_as_pdf(path: Path) -> bool:
 
 def parse(path, mode: str = "auto", pages=None, *, header_mm: float | None = None,
           footer_mm: float | None = None, shading: bool = False, verify: bool = False,
-          second_reader: str = "auto", corrections=None) -> dict:
+          second_reader: str = "auto", corrections=None, sections: bool = False) -> dict:
     """The file at `path` read as data: the JSON form of the README, as a dict.
 
     `mode`: "auto", "document" or "tables". `pages`: "1-3,7", or numbers; None for every page (PDFs only: a Word
@@ -88,12 +91,14 @@ def parse(path, mode: str = "auto", pages=None, *, header_mm: float | None = Non
     `second_reader`: "auto" (the drawn borders or a converter), "docling", or "none" to skip the second reading.
     `corrections`: a corrections file (a path) or its entries (a list), applied to the document reader's reading of
     the whole document; what applied, went stale or was refused is under "corrections". Raises ValueError for a
-    malformed corrections file, ConversionError when the file cannot be read."""
-    return _read(path, mode, pages, header_mm, footer_mm, shading, verify, second_reader, corrections)[0]
+    malformed corrections file, ConversionError when the file cannot be read. `sections`: add the Markdown split at
+    its headings, a running page header left as text."""
+    return _read(path, mode, pages, header_mm, footer_mm, shading, verify, second_reader, corrections, sections)[0]
 
 
 def _read(path, mode: str, pages, header_mm: float | None, footer_mm: float | None, shading: bool = False,
-          verify: bool = False, second_reader: str = "auto", corrections=None) -> tuple[dict, str]:
+          verify: bool = False, second_reader: str = "auto", corrections=None,
+          sections: bool = False) -> tuple[dict, str]:
     """The result as data and as Markdown, with its corrections and verification when asked for."""
     if second_reader not in SECOND_READERS:
         raise ValueError(f"second_reader must be among {', '.join(SECOND_READERS)}, not {second_reader!r}")
@@ -109,6 +114,14 @@ def _read(path, mode: str, pages, header_mm: float | None, footer_mm: float | No
             found["applied"], found["left"] = apply_corrections(doc, entries, unchecked)
 
     result, markdown, _ = _read_file(path, mode, pages, header_mm, footer_mm, shading, amend)
+    title, edition = title_of(path, markdown), edition_of(markdown)
+    if title:
+        result["title"] = title
+    if edition:
+        result["edition"] = edition
+    if sections:
+        result["sections"] = [{"level": s.level, "heading": s.heading, "anchor": s.anchor, "part": s.part,
+                               "text": s.text} for s in split_sections(markdown)]
     if entries is not None:
         result["corrections"] = _corrections_result(entries, found, result["reader"])
     if not verify:
@@ -190,12 +203,15 @@ def _read_file(path, mode: str, pages, header_mm: float | None, footer_mm: float
 
 def convert(path, to: str = "md", mode: str = "auto", pages=None, *, header_mm: float | None = None,
             footer_mm: float | None = None, shading: bool = False, verify: bool = False,
-            second_reader: str = "auto", corrections=None) -> str:
+            second_reader: str = "auto", corrections=None, sections: bool = False) -> str:
     """The file at `path` as Markdown (`to="md"`) or JSON (`to="json"`); the arguments are those of `parse`. With
     `verify`, the Markdown ends with a comment saying whether the reading is verified, and why not."""
     if to not in FORMATS:
         raise ValueError(f"to must be among {', '.join(FORMATS)}, not {to!r}")
-    return _text(*_read(path, mode, pages, header_mm, footer_mm, shading, verify, second_reader, corrections), to)
+    if sections and to != "json":
+        raise ValueError("sections are given in the JSON form only: to='json'")
+    return _text(*_read(path, mode, pages, header_mm, footer_mm, shading, verify, second_reader, corrections,
+                        sections), to)
 
 
 def _text(result: dict, markdown: str, to: str) -> str:

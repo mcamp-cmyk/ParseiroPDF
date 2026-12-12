@@ -212,3 +212,26 @@ def test_corrections_on_the_command_line(tmp_path, capsys):
     with pytest.raises(SystemExit) as exit:
         main([str(path), "--corrections", str(fixes)])
     assert exit.value.code == 2 and "fixes.yaml: correction C-1: it has no fingerprint, action" in capsys.readouterr().err
+
+
+# -- Sections ----------------------------------------------------------------------------------------------------------
+
+def test_sections_are_given_in_the_json(tmp_path):
+    notes = tmp_path / "notes.md"
+    notes.write_text("Stock notes\n\n# Bolts\n\nCounted twice.\n\n## Sizes\n\nM4 and M5.\n", encoding="utf-8")
+    sections = parse(notes, sections=True)["sections"]
+    assert [(s["level"], s["heading"], s["anchor"], s["part"]) for s in sections] == [
+        (0, "", "preamble", 1), (1, "Bolts", "bolts", 1), (2, "Sizes", "sizes", 1)]
+    assert sections[1]["text"].startswith("# Bolts\n")
+    assert "sections" not in parse(notes)
+
+
+def test_sections_are_refused_in_markdown(tmp_path, capsys):
+    path = _ruled(tmp_path)
+    with pytest.raises(ValueError, match="sections"):
+        convert(path, to="md", sections=True)
+    assert '"sections"' in convert(path, to="json", sections=True)
+    with pytest.raises(SystemExit) as exit:
+        main([str(path), "--sections"])
+    assert exit.value.code == 2 and "--sections" in capsys.readouterr().err
+    assert main([str(path), "--sections", "--to", "json"]) == 0

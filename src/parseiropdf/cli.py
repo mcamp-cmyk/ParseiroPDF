@@ -42,6 +42,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="a YAML file of reviewed corrections to apply to the document reader's reading (cells "
                              "to replace or move, tables that are not tables, flags accepted); a stale or refused "
                              "entry is reported on standard error")
+    parser.add_argument("--sections", action="store_true",
+                        help="JSON only: add the Markdown split at its headings, a running page header left as text")
     parser.add_argument("--version", action="version", version=f"parseiropdf {__version__}")
     return parser
 
@@ -50,10 +52,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     to = args.to or ("json" if args.output is not None and args.output.suffix.lower() == ".json" else "md")
+    if args.sections and to != "json":
+        parser.error("--sections is given in the JSON form only: add --to json, or an -o ending in .json")
     try:
         parse_pages(args.pages)
         result, markdown = _read(args.input, args.mode, args.pages, args.header_mm, args.footer_mm, args.shading,
-                                 args.verify, args.second_reader, args.corrections)
+                                 args.verify, args.second_reader, args.corrections, args.sections)
     except ValueError as exc:
         parser.error(str(exc))
     except ConversionError as exc:
