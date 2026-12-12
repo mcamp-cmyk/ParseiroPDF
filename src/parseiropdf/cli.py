@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import __version__
 from .api import FORMATS, MODES, ConversionError, convert, parse_pages
+from .verification import SECOND_READERS
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -29,6 +30,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--shading", action="store_true",
                         help="document mode: a cell filled red or green is the cell's colour and its text is kept "
                              "(by default such a fill marks the text deleted or inserted, and deleted text is left out)")
+    parser.add_argument("--verify", action="store_true",
+                        help="check the document reader's reading of the whole document (characters accounted for, "
+                             "text placed with doubt, a second reading compared row by row) and say whether it is "
+                             "verified: a closing comment in Markdown, a verification key in JSON")
+    parser.add_argument("--second-reader", choices=SECOND_READERS, default="auto",
+                        help="with --verify: the reading to compare with; auto: the drawn borders or pdf-inspector "
+                             "(markitdown for Word); docling: Docling (pip install 'parseiropdf[docling]'); none: "
+                             "skip it, which leaves the reading unverified")
     parser.add_argument("--version", action="version", version=f"parseiropdf {__version__}")
     return parser
 
@@ -40,7 +49,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         parse_pages(args.pages)
         text = convert(args.input, to=to, mode=args.mode, pages=args.pages, header_mm=args.header_mm,
-                       footer_mm=args.footer_mm, shading=args.shading)
+                       footer_mm=args.footer_mm, shading=args.shading, verify=args.verify,
+                       second_reader=args.second_reader)
     except ValueError as exc:
         parser.error(str(exc))
     except ConversionError as exc:

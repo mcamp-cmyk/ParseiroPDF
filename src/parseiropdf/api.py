@@ -8,6 +8,8 @@ paragraphs and tables.
 places and the lines the page draws.
 
 `mode="auto"`: the document reader when it can read the file, the page reader otherwise.
+
+`verify=True` checks the document reader's reading (verification.py) and adds what the checks found.
 """
 from __future__ import annotations
 
@@ -24,6 +26,7 @@ from .pdf.bands import PageLayout
 from .pdf.body_table import LAYERS, read_body_tables
 from .pdf.document import Box, PdfDocument, PdfUnreadable, baseline_rows, read_pdf
 from .pdf.reading import Layer
+from .verification import SECOND_READERS, VERIFIED_READERS, closing_line, read_flags, unverifiable, verdict
 
 # Version of the JSON form, bumped when a key is removed or changes its meaning.
 FORMAT_VERSION = 1
@@ -69,7 +72,8 @@ def _starts_as_pdf(path: Path) -> bool:
 
 
 def parse(path, mode: str = "auto", pages=None, *, header_mm: float | None = None,
-          footer_mm: float | None = None, shading: bool = False) -> dict:
+          footer_mm: float | None = None, shading: bool = False, verify: bool = False,
+          second_reader: str = "auto") -> dict:
     """The file at `path` read as data: the JSON form of the README, as a dict.
 
     `mode`: "auto", "document" or "tables". `pages`: "1-3,7", or numbers; None for every page (PDFs only: a Word
@@ -77,13 +81,33 @@ def parse(path, mode: str = "auto", pages=None, *, header_mm: float | None = Non
     top, and ends, in mm from the bottom, on a page that draws no separator line there (35 and 20 by default).
     `shading`: for the document reader, a cell filled red or green is read as the cell's colour and its text is
     kept; by default such a fill marks the text on it deleted or inserted, and deleted text is left out.
+    `verify`: check the reading of the whole document, whatever `pages`, and add the result under "verification";
+    `second_reader`: "auto" (the drawn borders or a converter), "docling", or "none" to skip the second reading.
     Raises ConversionError when the file cannot be read."""
-    return _read(path, mode, pages, header_mm, footer_mm, shading)[0]
+    return _read(path, mode, pages, header_mm, footer_mm, shading, verify, second_reader)[0]
 
 
-def _read(path, mode: str, pages, header_mm: float | None, footer_mm: float | None,
-          shading: bool = False) -> tuple[dict, str]:
-    """The result as data and as Markdown."""
+def _read(path, mode: str, pages, header_mm: float | None, footer_mm: float | None, shading: bool = False,
+          verify: bool = False, second_reader: str = "auto") -> tuple[dict, str]:
+    """The result as data and as Markdown, with its verification when asked for."""
+    if second_reader not in SECOND_READERS:
+        raise ValueError(f"second_reader must be among {', '.join(SECOND_READERS)}, not {second_reader!r}")
+    result, markdown, doc = _read_file(path, mode, pages, header_mm, footer_mm, shading)
+    if not verify:
+        return result, markdown
+    if doc is None or doc.reader not in VERIFIED_READERS:
+        check = unverifiable(result["reader"])
+    else:
+        flags, stages = read_flags(doc, path, second_reader)
+        check = verdict(stages, flags, flags, [], [])
+    result["verification"] = check
+    body = markdown.rstrip("\n")
+    return result, (body + "\n\n" if body else "") + closing_line(check) + "\n"
+
+
+def _read_file(path, mode: str, pages, header_mm: float | None, footer_mm: float | None,
+               shading: bool) -> tuple[dict, str, Document | None]:
+    """The result as data and as Markdown, and the document reader's reading when it read the file."""
     if mode not in MODES:
         raise ValueError(f"mode must be among {', '.join(MODES)}, not {mode!r}")
     path = Path(path)
@@ -100,7 +124,7 @@ def _read(path, mode: str, pages, header_mm: float | None, footer_mm: float | No
     layout = None if header_mm is None and footer_mm is None else PageLayout(header_mm, footer_mm)
 
     if mode == "convert":
-        return _converted_result(path, wanted)
+        return *_converted_result(path, wanted), None
     doc = None
     if mode in ("auto", "document"):
         doc = read_structured(path, shading=shading)
@@ -109,28 +133,30 @@ def _read(path, mode: str, pages, header_mm: float | None, footer_mm: float | No
                 f"{path.name}: the document reader finds no tagged tables and no ruled tables to read; "
                 "mode 'tables' reads the page")
     if doc is not None:
-        return _document_result(doc, path.name, wanted)
+        return *_document_result(doc, path.name, wanted), doc
     if not paged:
-        return _converted_result(path, wanted)
+        return *_converted_result(path, wanted), None
     try:
-        return _tables_result(path, wanted, layout)
+        return *_tables_result(path, wanted, layout), None
     except ConversionError as unread:
         if mode != "auto":
             raise
         # Neither reader reads the file: the converters may. If they cannot either, the page reader's reason
         # is the reason given.
         try:
-            return _converted_result(path, wanted)
+            return *_converted_result(path, wanted), None
         except ConversionError:
             raise unread from None
 
 
 def convert(path, to: str = "md", mode: str = "auto", pages=None, *, header_mm: float | None = None,
-            footer_mm: float | None = None, shading: bool = False) -> str:
-    """The file at `path` as Markdown (`to="md"`) or JSON (`to="json"`); the arguments are those of `parse`."""
+            footer_mm: float | None = None, shading: bool = False, verify: bool = False,
+            second_reader: str = "auto") -> str:
+    """The file at `path` as Markdown (`to="md"`) or JSON (`to="json"`); the arguments are those of `parse`. With
+    `verify`, the Markdown ends with a comment saying whether the reading is verified, and why not."""
     if to not in FORMATS:
         raise ValueError(f"to must be among {', '.join(FORMATS)}, not {to!r}")
-    result, markdown = _read(path, mode, pages, header_mm, footer_mm, shading)
+    result, markdown = _read(path, mode, pages, header_mm, footer_mm, shading, verify, second_reader)
     return json.dumps(result, ensure_ascii=False, indent=2) + "\n" if to == "json" else markdown
 
 
