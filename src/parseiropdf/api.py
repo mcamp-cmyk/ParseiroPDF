@@ -9,7 +9,8 @@ the words' places and the lines the page draws.
 
 `mode="convert"`: a converter (pdf-inspector for a PDF, markitdown for the rest), its Markdown read back into blocks.
 
-`mode="auto"`: the document reader when it can read the file, else the page reader for a PDF, else a converter.
+`mode="auto"`: the document reader when it can read the file, else a converter, else the page reader for a PDF (first,
+when pages or bands are asked for).
 
 `verify=True` checks the document reader's reading (verification.py) and adds what the checks found;
 `corrections` applies reviewed corrections to it (docmodel/corrections.py). The result gives the document's title
@@ -197,17 +198,14 @@ def _read_file(path, mode: str, pages, header_mm: float | None, footer_mm: float
         return *_document_result(doc, path.name, wanted, index), doc
     if not paged:
         return *_converted_result(path, wanted), None
-    try:
-        return *_tables_result(path, wanted, layout), None
-    except ConversionError as unread:
-        if mode != "auto":
-            raise
-        # Neither reader reads the file: the converters may. If they cannot either, the page reader's reason
-        # is the reason given.
+    if mode == "auto" and wanted is None and layout is None:
+        # A PDF the document reader cannot read goes to a converter: its Markdown keeps headings and reads columns
+        # in order. Pages and bands are the page reader's, so asking for them goes there.
         try:
             return *_converted_result(path, wanted), None
         except ConversionError:
-            raise unread from None
+            pass        # a scan, or no converter: the page reader's reason is the one given
+    return *_tables_result(path, wanted, layout), None
 
 
 def convert(path, to: str = "md", mode: str = "auto", pages=None, *, header_mm: float | None = None,

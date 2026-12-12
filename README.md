@@ -21,8 +21,10 @@ Three readings are behind one call:
   such as an earlier OCR pass drawn invisibly over a scan's picture), markitdown any other file; the result is their
   Markdown, read back into blocks for the JSON. They do not say where a page ends.
 
-`auto` (the default) uses the document reader when it can read the file, the page reader when it cannot (a PDF whose
-structure tree has no tables and that draws no table borders is read page by page), and a converter when neither can.
+`auto` (the default) uses the document reader when it can read the file, a converter when it cannot (a PDF whose
+structure tree has no tables and that draws no table borders goes to pdf-inspector, which keeps its headings and
+reads its columns in order), and the page reader when no converter can. A PDF with `--pages`, `--header-mm` or
+`--footer-mm`, which only the page reader honours, goes to the page reader before the converters.
 
 Besides PDFs and Word files, the document reader reads:
 
@@ -70,7 +72,7 @@ parseiropdf <file> [-o out] [--to md|json] [--mode auto|document|tables|convert]
 | `--mode` | `auto` (default), `document`, `tables` (PDFs only) or `convert`. |
 | `--pages` | The pages to read, such as `1-3,7`; all by default. PDFs only, and not with `convert`. A page number past the last page selects nothing (below). |
 | `--shading` | Document mode: a cell filled red or green is read as the cell's colour and its text is kept (below). |
-| `--header-mm`, `--footer-mm` | Tables mode: where the page body starts and ends (below). |
+| `--header-mm`, `--footer-mm` | The page reader (tables mode, or `auto` on a PDF the document reader cannot read): where the page body starts and ends (below). |
 | `--verify` | Check the document reader's reading of the whole file and say whether it is verified (below). |
 | `--second-reader` | With `--verify`: the reading to compare with. `auto` (default), `docling`, or `none` to skip it, which leaves the reading unverified. |
 | `--corrections` | A YAML file of reviewed corrections to apply to the document reader's reading (below). A stale or refused entry is reported on standard error. |

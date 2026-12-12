@@ -169,10 +169,26 @@ def test_tables_mode_markdown_marks_pages_and_writes_cell_tables(tmp_path):
     assert lines.index("<!-- page 1 -->") < lines.index("|Rank|Name|Score|") < lines.index("<!-- page 2 -->")
 
 
-def test_auto_reads_a_tagged_pdf_as_a_document_and_a_report_page_by_page(tmp_path):
+def test_auto_reads_a_tagged_pdf_as_a_document_and_a_report_with_a_converter(tmp_path):
+    pytest.importorskip("pdf_inspector")
     assert parse(tagged(tmp_path))["mode"] == "document"
+    assert parse(report(tmp_path))["mode"] == "convert"
+    assert convert(report(tmp_path)) == convert(report(tmp_path), mode="convert")
+
+
+def test_auto_reads_a_report_page_by_page_when_pages_or_bands_are_asked_for(tmp_path):
+    # The converters cannot choose pages or bands: the page reader can.
+    assert parse(report(tmp_path), pages="2")["mode"] == "tables"
+    assert parse(report(tmp_path), header_mm=10)["mode"] == "tables"
+
+
+def test_auto_reads_a_report_page_by_page_when_no_converter_can(tmp_path, monkeypatch):
+    import parseiropdf.api as api
+
+    def fails(path):
+        raise ConversionError(f"{path.name}: no converter")
+    monkeypatch.setattr(api, "to_markdown", fails)
     assert parse(report(tmp_path))["mode"] == "tables"
-    assert convert(report(tmp_path)) == convert(report(tmp_path), mode="tables")
 
 
 def test_a_page_with_no_separator_lines_is_read_between_the_usual_places(tmp_path):
