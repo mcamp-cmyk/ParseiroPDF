@@ -25,7 +25,7 @@ from .docmodel.markdown import read_markdown
 from .docmodel.model import Cell, Document, Heading, Paragraph, Run, Table
 from .docmodel.render import render_markdown
 from .edition import edition_of, title_of
-from .ingestion.convert import ConversionError, content_hash, read_structured, to_markdown
+from .ingestion.convert import ConversionError, content_hash, read_structured, read_text, starts_as_pdf, to_markdown
 from .pdf.bands import PageLayout
 from .pdf.body_table import LAYERS, read_body_tables
 from .pdf.document import Box, PdfDocument, PdfUnreadable, baseline_rows, read_pdf
@@ -72,11 +72,6 @@ def parse_pages(spec) -> list[int] | None:
 _KINDS = {".docx": "Word", ".xlsx": "workbook", ".xsd": "schema", ".md": "Markdown", ".markdown": "Markdown"}
 
 
-def _starts_as_pdf(path: Path) -> bool:
-    with open(path, "rb") as f:
-        return f.read(5) == b"%PDF-"
-
-
 def parse(path, mode: str = "auto", pages=None, *, header_mm: float | None = None,
           footer_mm: float | None = None, shading: bool = False, verify: bool = False,
           second_reader: str = "auto", corrections=None, sections: bool = False) -> dict:
@@ -114,7 +109,12 @@ def _read(path, mode: str, pages, header_mm: float | None, footer_mm: float | No
             found["applied"], found["left"] = apply_corrections(doc, entries, unchecked)
 
     result, markdown, _ = _read_file(path, mode, pages, header_mm, footer_mm, shading, amend)
-    title, edition = title_of(path, markdown), edition_of(markdown)
+    if result["reader"] == "markdown" and not found.get("applied"):
+        # The file as it is: rendered again from its blocks, its lists and fences would not survive.
+        markdown = read_text(Path(path))
+    # A workbook's or a schema's headings are made by its reader (sheet names, "Elements"): no title.
+    title = title_of(path, markdown, headings=result["reader"] not in ("workbook", "schema"))
+    edition = edition_of(markdown)
     if title:
         result["title"] = title
     if edition:
@@ -163,7 +163,7 @@ def _read_file(path, mode: str, pages, header_mm: float | None, footer_mm: float
         raise ConversionError(f"{path}: no such file")
     wanted = parse_pages(pages)
     # A file with no pages: a Word file, a workbook, a schema, Markdown, or anything else that is no PDF.
-    paged = path.suffix.lower() == ".pdf" or _starts_as_pdf(path)
+    paged = path.suffix.lower() == ".pdf" or starts_as_pdf(path)
     kind = _KINDS.get(path.suffix.lower(), "non-PDF")
     if not paged and wanted is not None:
         raise ConversionError(f"{path.name}: a {kind} file has no pages to choose")

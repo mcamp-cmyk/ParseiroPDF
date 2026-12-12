@@ -7,6 +7,22 @@ from pathlib import Path
 
 _PDF_SUFFIXES = {".pdf"}
 _PASSTHROUGH_SUFFIXES = {".md", ".markdown"}
+# Kinds ParseiroPDF reads itself: a converter handing one back as its own text has not converted it.
+_OWN_SUFFIXES = _PDF_SUFFIXES | {".docx", ".xlsx", ".xsd"}
+
+
+def starts_as_pdf(path: Path) -> bool:
+    """Whether the file at `path` is a PDF by its first bytes, whatever its name says."""
+    with open(path, "rb") as f:
+        return f.read(5) == b"%PDF-"
+
+
+def read_text(path: Path) -> str:
+    """A text file's text (UTF-8, a byte-order mark dropped); a ConversionError when it is not UTF-8."""
+    try:
+        return Path(path).read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ConversionError(f"{Path(path).name}: not UTF-8 text ({exc.reason} at byte {exc.start})") from None
 
 
 # Control-flow exceptions that must never be turned into a ConversionError.
@@ -108,9 +124,9 @@ def _markitdown_text(path) -> str:
 
 def _is_the_file_itself(text: str, path: Path) -> bool:
     """markitdown hands a file it does not recognise back as its bytes decoded as text: a PDF "converted" to a
-    string beginning `%PDF`, or a text file named .pdf returned as its text. A real conversion of a PDF does
-    neither."""
-    if path.suffix.lower() not in _PDF_SUFFIXES:
+    string beginning `%PDF`, or a text file named .pdf (.docx, .xlsx, .xsd) returned as its text. A real
+    conversion of a kind ParseiroPDF reads itself does neither; a plain text file's text is its conversion."""
+    if path.suffix.lower() not in _OWN_SUFFIXES and not starts_as_pdf(path):
         return False
     own = Path(path).read_bytes().decode("utf-8", errors="replace")
     return text.lstrip().startswith("%PDF") or text.strip() == own.strip()
@@ -126,8 +142,8 @@ def to_markdown(path: Path) -> tuple[str, str]:
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix in _PASSTHROUGH_SUFFIXES:
-        return path.read_text(encoding="utf-8-sig"), "passthrough"
-    if suffix in _PDF_SUFFIXES:
+        return read_text(path), "passthrough"
+    if suffix in _PDF_SUFFIXES or starts_as_pdf(path):
         try:
             return PdfInspectorConverter().convert(str(path)).text_content, "pdf-inspector"
         except (*_NEVER_SWALLOW, ImageOnlyPdfError):
@@ -142,7 +158,10 @@ def to_markdown(path: Path) -> tuple[str, str]:
             except ConversionError as fallback:
                 raise ConversionError(f"{path.name}: pdf-inspector failed ({primary}) and the markitdown "
                                       f"fallback also failed ({fallback})") from primary
-    return _markitdown_text(path), "markitdown"
+    text = _markitdown_text(path)
+    if _is_the_file_itself(text, path):
+        raise ConversionError(f"{path.name}: markitdown returned the file's own bytes rather than converting it")
+    return text, "markitdown"
 
 
 def content_hash(path: Path) -> str:
@@ -164,7 +183,7 @@ def read_structured(path: Path, *, source: str | None = None, join_split_rows: b
     path = Path(path)
     suffix = path.suffix.lower()
     try:
-        if suffix in _PDF_SUFFIXES:
+        if suffix in _PDF_SUFFIXES or starts_as_pdf(path):
             from . import ruled_pdf, tagged_pdf
             if tagged_pdf.has_table_tags(path):
                 return tagged_pdf.read_tagged_pdf(path, source=source, join_split_rows=join_split_rows,
@@ -183,8 +202,8 @@ def read_structured(path: Path, *, source: str | None = None, join_split_rows: b
             return read_schema(path, source=source)
         elif suffix in _PASSTHROUGH_SUFFIXES:
             from ..docmodel.markdown import read_markdown
-            return read_markdown(path.read_text(encoding="utf-8-sig"), source=source or path.name,
-                                 reader="markdown", sha256=content_hash(path))
+            return read_markdown(read_text(path), source=source or path.name, reader="markdown",
+                                 sha256=content_hash(path))
     except _NEVER_SWALLOW:
         raise
     except BaseException:

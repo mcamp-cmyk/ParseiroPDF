@@ -151,3 +151,30 @@ def test_a_file_whose_name_lies_is_refused_with_no_traceback(tmp_path, capsys):
         parse(path)
     assert main([str(path)]) == 1
     assert "parseiropdf:" in capsys.readouterr().err
+
+
+# -- Files whose kind ParseiroPDF reads itself are never "read" as their own bytes ------------------------------------
+
+@pytest.mark.parametrize("name", ["fake.docx", "fake.xlsx", "fake.xsd"])
+def test_a_file_of_a_kind_it_reads_that_is_not_one_is_refused(tmp_path, name):
+    path = tmp_path / name
+    path.write_text("plain notes, not the file its name says\n", encoding="utf-8")
+    with pytest.raises(ConversionError, match="own bytes"):
+        parse(path)
+
+
+def test_a_markdown_file_that_is_not_utf8_is_a_conversion_error(tmp_path, capsys):
+    path = tmp_path / "latin.md"
+    path.write_bytes("# Caf\xe9 notes\n".encode("latin-1"))
+    with pytest.raises(ConversionError, match="not UTF-8"):
+        parse(path)
+    assert main([str(path)]) == 1 and "not UTF-8" in capsys.readouterr().err
+
+
+def test_a_pdf_with_another_name_is_read_by_the_document_reader(tmp_path):
+    from tests.ruled_pdfgen import ruled_pdf
+    for name in ("parts.bin", "parts"):
+        path = tmp_path / name
+        path.write_bytes(ruled_pdf([[[["Item", "Count"], ["Bolt", "12"]]]]))
+        result = parse(path, verify=True)
+        assert result["reader"] == "ruled-grid" and result["verification"]["verified"] is True

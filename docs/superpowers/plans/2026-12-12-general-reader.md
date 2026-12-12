@@ -18,8 +18,8 @@ markitdown[docx]; optional extra `docling`.
 
 - The validator checkout is never written: no edit, commit or push there.
 - Public repository: no line may quote the private documents. Every ported comment, docstring and test example is
-  reworded with invented content (no discipline codes, Games names, report codes, document names). Gate: from the
-  validator checkout, `python scripts/public_quotes.py --tree /home/user/ParseiroPDF` reports 0 lines.
+  reworded with invented content (no discipline codes, Games names, report codes, document names). Gate: the
+  validator's quote check, run over this tree, reports 0 lines.
 - JSON form `version` stays 1; keys are only added.
 - Page numbers in the JSON count from 1 (the model counts from 0): convert at output, flags included.
 - Dependencies: `openpyxl>=3.1`, `pyyaml>=6.0`, `pdf-inspector>=0.2.6,<0.3`, `markitdown[docx]>=0.1.8,<0.2`;
@@ -45,7 +45,7 @@ markitdown[docx]; optional extra `docling`.
 ### Task 1: Readers level with the validator
 
 **Files:**
-- Modify: `src/parseiropdf/docmodel/page_breaks.py` (from `<V>/odf_validator/docmodel/page_breaks.py`, commits
+- Modify: `src/parseiropdf/docmodel/page_breaks.py` (from `<V>/docmodel/page_breaks.py`, commits
   `2ccc17e`, `9b32f18`: `_above`, the repeat rule, `second_reading=` keyword)
 - Modify: `src/parseiropdf/ingestion/tagged_pdf.py` (add `actual_texts` from `<V>` tagged_pdf.py)
 - Test: `tests/test_docmodel_page_breaks.py`, `tests/test_ingestion_tagged_pdf.py`
@@ -154,8 +154,8 @@ markitdown[docx]; optional extra `docling`.
 - Consumes: Tasks 4, 5; Task 7's `apply_corrections`, `resolve_flags` when corrections are given.
 - Produces: `read_flags(doc, path, second_reader: str) -> tuple[list[Flag], dict[str, dict]]` (the flags of the
   page as read and the stages `accounting`, `regions`, `second-reading`, each `{"state", ...}` with state among
-  `performed`, `partial`, `skipped`, `unavailable`, `not-applicable`, as `<V>/odf_validator/compile.py`
-  `_second_reading`/`_regions_stage`/`_region_flags` give them, ODF wording out);
+  `performed`, `partial`, `skipped`, `unavailable`, `not-applicable`, as the validator's compile step
+  gives them, its own wording out);
   `verdict(stages, flags, unresolved, resolved, notes) -> dict`: `{"verified", "stages", "flags", "unresolved",
   "resolved", "notes"}`, flags' pages from 1. `verified` = every stage `performed` or `not-applicable` and no
   unresolved flag. `parse`/`convert` gain `verify=False, second_reader="auto"` (`auto`, `docling`, `none`); CLI
@@ -171,7 +171,7 @@ markitdown[docx]; optional extra `docling`.
 ### Task 7: Corrections
 
 **Files:**
-- Create: `src/parseiropdf/docmodel/corrections.py` (from `<V>/odf_validator/docmodel/errata.py`: reading layer
+- Create: `src/parseiropdf/docmodel/corrections.py` (from `<V>/docmodel/errata.py`: reading layer
   only; actions `replace`, `move`, `not_a_table`, `accept`; no `layer`, `source`, `sha256` required; no meaning or
   legend code; `CORRECTED_CHECKS` empty)
 - Modify: `src/parseiropdf/api.py` (each document-mode table block gains `"index"`, its number among the tables as
@@ -197,7 +197,7 @@ markitdown[docx]; optional extra `docling`.
 ### Task 8: Sections, title and edition
 
 **Files:**
-- Create: `src/parseiropdf/sections.py` (from `<V>/odf_validator/library/sections.py`, whole),
+- Create: `src/parseiropdf/sections.py` (from `<V>/library/sections.py`, whole),
   `src/parseiropdf/edition.py`
 - Modify: `src/parseiropdf/api.py`, `cli.py`
 - Test: `tests/test_sections.py` (ported from `<V>/tests/unit/test_library_sections.py`), `tests/test_edition.py`
@@ -218,6 +218,6 @@ markitdown[docx]; optional extra `docling`.
 - [ ] README: the new modes, kinds, options and JSON keys; how a corrections file looks (an invented example);
   the converters' and Docling's install notes; Limits updated.
 - [ ] Version 0.2.0; `pip install -e ".[test]"` in a clean venv succeeds; `pytest -q` passes.
-- [ ] Gate: `cd <V> && python scripts/public_quotes.py --tree /home/user/ParseiroPDF` → `0 line(s)`; `git -C <V>
-  status --short` empty.
+- [ ] Gate: the validator's quote check over this tree reports 0 lines; `git -C <V> status --short` is
+  empty; `tests/test_public_text.py` passes.
 - [ ] Commit; `git push -u origin claude/optimistic-heisenberg-9x7kde`.

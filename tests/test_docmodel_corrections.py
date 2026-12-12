@@ -278,3 +278,11 @@ def test_entries_given_as_data_are_checked_as_a_file_is():
     kept = copy.deepcopy(entries)
     load_corrections(entries)
     assert entries == kept
+
+
+def test_a_mapping_with_no_corrections_list_is_refused(tmp_path):
+    for text in ("id: C-1\nanchor: {page: 1}\nfingerprint: x\naction: accept\ncheck: region\n",
+                 "fixes:\n  - id: C-1\n"):
+        with pytest.raises(ValueError, match="fixes.yaml: the corrections are a list of entries, or a mapping whose "
+                                             "`corrections` is one"):
+            load_corrections(_file(tmp_path, text))

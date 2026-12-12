@@ -25,13 +25,16 @@ structure tree has no tables and that draws no table borders is read page by pag
 
 Besides PDFs and Word files, the document reader reads:
 
-- a workbook (`.xlsx`): each sheet with a value is a heading (its name) and a table; a formula gives its value, a date
-  at midnight is written `2031-05-05`, the trailing empty rows and columns are left out;
+- a workbook (`.xlsx`): each sheet with a value is a heading (its name) and a table; a formula gives its stored value (its
+  formula, `=B2*2`, when the file stores none), a date at midnight is written `2031-05-05`, the empty rows and columns
+  around the values are left out; a workbook gives no title;
 - an XML schema (`.xsd`): its elements (`Element`, `Type`, `Min`, `Max`, `In`: the named type or group declaring
   it) and its attributes (`Attribute`, `Type`, `Use`, `In`) as two tables;
-- a Markdown file (`.md`): its headings, paragraphs and tables.
+- a Markdown file (`.md`, UTF-8): its headings, paragraphs, list items and tables, a fenced block as one paragraph;
+  its Markdown output is the file as it is.
 
-A file is a PDF when it starts as one, whatever its name says.
+A file is a PDF when it starts as one, whatever its name says. A `.docx`, `.xlsx` or `.xsd` file that is not one is
+refused, never read as text.
 
 ## Install
 
@@ -195,7 +198,7 @@ status is 0.
 - `regions`: text the reader placed with doubt is a flag (text in no tag, set in columns outside every drawn table,
   or filed by the tags across drawn cells); a Word file has none (`not-applicable`);
 - `second-reading`: an independent reading's tables compared with this one's, row by row: the drawn borders for a
-  tagged PDF, pdf-inspector's Markdown for a ruled PDF, markitdown's for a Word file, or Docling's with
+  tagged PDF that draws them (pdf-inspector's Markdown for one that does not), pdf-inspector's Markdown for a ruled PDF, markitdown's for a Word file, or Docling's with
   `--second-reader docling`;
 - `corrections`, when a corrections file is given.
 

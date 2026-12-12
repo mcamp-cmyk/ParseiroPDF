@@ -65,3 +65,7 @@ def test_a_markdown_file_reads_as_it_is(tmp_path):
     assert result["pages"][0]["blocks"][0] == {"type": "heading", "level": 1, "text": "Notes"}
     with pytest.raises(ConversionError, match="no pages"):
         parse(path, pages="1")
+
+
+def test_a_schema_has_no_title_from_the_headings_its_reading_makes(tmp_path):
+    assert "title" not in parse(_write(tmp_path))

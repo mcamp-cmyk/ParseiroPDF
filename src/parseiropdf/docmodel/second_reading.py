@@ -985,8 +985,8 @@ def secondary_for(path: Path, primary: Document, *, reader: str = "auto",
                   why: list[str] | None = None) -> Document | None:
     """The independent reading to check `primary` against, or None when the
     document has none (and `why`, a list, says why): the drawn borders for a
-    tag tree, pdf-inspector's (or markitdown's, for Word) Markdown for the
-    ruled grid and the Word grid. `reader="docling"` asks Docling and its
+    tag tree whose pages draw them, else pdf-inspector's (or markitdown's,
+    for Word) Markdown, as for the ruled grid and the Word grid. `reader="docling"` asks Docling and its
     TableFormer model instead (the `docling` extra)."""
     from ..ingestion.convert import ConversionError, to_markdown
     from ..ingestion.ruled_pdf import has_ruled_tables, read_ruled_pdf
@@ -1005,12 +1005,8 @@ def secondary_for(path: Path, primary: Document, *, reader: str = "auto",
         options = PdfFormatOption(pipeline_options=PdfPipelineOptions(do_ocr=False))
         converted = DocumentConverter(format_options={InputFormat.PDF: options}).convert(str(path))
         return docling_document(converted.document.export_to_dict(), source=primary.source)
-    if primary.reader == "tag-tree":
-        if not has_ruled_tables(path):
-            if why is not None:
-                why.append("the page draws no table borders: the ruled grid, the tag tree's "
-                           "second reader, has nothing to read")
-            return None
+    # A tag tree whose pages draw no table borders is compared with a converter's reading instead.
+    if primary.reader == "tag-tree" and has_ruled_tables(path):
         try:
             drawn = read_ruled_pdf(path, source=primary.source)
         except ConversionError as exc:

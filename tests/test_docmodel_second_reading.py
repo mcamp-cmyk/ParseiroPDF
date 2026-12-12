@@ -67,10 +67,10 @@ def test_a_markdown_reading_is_one_page():
     assert compare_tables(_doc(_table(ROWS, page=4)), doc) == []
 
 
-def test_the_second_reading_of_a_tagged_pdf_is_its_ruled_grid(tmp_path):
+def test_the_second_reading_of_a_tagged_pdf_is_its_ruled_grid_else_a_converter(tmp_path):
     path = tmp_path / "doc.pdf"
     path.write_bytes(tagged_pdf([[["Code", "M"]]]))
-    assert secondary_for(path, _doc(_table(ROWS))) is None      # draws no borders
+    assert secondary_for(path, _doc(_table(ROWS))).reader == "pdf-inspector"      # draws no borders
     ruled = tmp_path / "ruled.pdf"
     ruled.write_bytes(ruled_pdf([[[["Code", "M"]]]]))
     assert secondary_for(ruled, _doc(_table(ROWS))).reader == "ruled-grid"
@@ -190,10 +190,10 @@ def test_a_row_with_an_empty_cell_inside_keeps_it_in_its_key():
 
 
 def test_a_cell_the_tag_tree_lacks_before_a_row_is_still_a_disagreement():
-    """LIST_STATUS under the merged Type EI: the drawn grid has the empty
-    cell, the tag tree does not, and LIST_STATUS reads as a Type."""
-    tagged = [["LIST_STATUS", "For @Type", "When needed"]]
-    drawn = [["", "LIST_STATUS", "For @Type", "When needed"]]
+    """SHELF_STATE under the merged Kind: the drawn grid has the empty
+    cell, the tag tree does not, and SHELF_STATE reads as a Type."""
+    tagged = [["SHELF_STATE", "For @Kind", "When needed"]]
+    drawn = [["", "SHELF_STATE", "For @Kind", "When needed"]]
     flags = compare_tables(_doc(_table(tagged)), _doc(_table(drawn), reader="ruled-grid"))
     assert flags and all(f.check == "second-reading" for f in flags)
 
@@ -235,11 +235,11 @@ def test_rows_the_other_reading_has_in_one_row_column_by_column_are_one_flag():
 
 
 def test_a_converters_links_emphasis_and_split_pipes_are_its_own_syntax():
-    primary = _doc(_table([["Field", "Opt", "Value"], ["Code", "M", "SC@WeatherPoint Code"],
+    primary = _doc(_table([["Field", "Opt", "Value"], ["Code", "M", "SK@ShelfPoint Code"],
                            ["Pos", "M", "1|2"], ["Note", "O", "(result status not applicable)"]]),
                    reader="word-grid")
     md = ("| Field | Opt | Value |\n|---|---|---|\n"
-          "| Code | M | [SC@WeatherPoint](http://odf.example/odf_sc_WeatherPoint.htm) Code |\n"
+          "| Code | M | [SK@ShelfPoint](http://codes.example/sk_ShelfPoint.htm) Code |\n"
           "| Pos | M | 1 | 2 |\n| Note | O | *(result status not applicable)* |\n")
     secondary = markdown_document(md, source="doc.pdf", reader="markitdown")
     assert compare_tables(primary, secondary) == []
@@ -283,11 +283,11 @@ def test_a_row_whose_words_the_other_reading_has_as_lines_on_its_page_is_not_mis
     values), the ruled grid has the lines of text, one label and value each."""
     from parseiropdf.docmodel.model import Paragraph
     cover = Table([[Cell([Run("Version: Date: Status:", page=0)]),
-                    Cell([Run("SL2026-INV-1.0 25 September 2026 APP", page=0)])]], 0)
+                    Cell([Run("SL2026-INV-1.0 25 September 2026 FIN", page=0)])]], 0)
     secondary = _doc(_paged(ROWS, 1), reader="ruled-grid")
     secondary.blocks[:0] = [Paragraph([Run("Version: SL2026-INV-1.0", page=0)]),
                             Paragraph([Run("Date: 25 September 2026", page=0)]),
-                            Paragraph([Run("Status: APP", page=0)])]
+                            Paragraph([Run("Status: FIN", page=0)])]
     assert compare_tables(_doc(cover, _paged(ROWS, 1)), secondary) == []
 
 
@@ -304,11 +304,11 @@ def test_a_converter_row_split_at_a_wrapped_line_is_one_row():
     Value (`Id`) is a row of its own. Joined, the two rows hold the row's
     words: one row, the same as the primary's."""
     primary = _doc(_table([["Field", "Opt", "Value", "Description"],
-                           ["Organisation", "M", "SK@ORGANISATION Id", "Competitor's organisation"],
+                           ["Supplier", "M", "SK@SUPPLIER Id", "Supplier of the part"],
                            ["SortOrder", "M", "Positive Integer", "Order used to sort"]]),
                    reader="ruled-grid")
     md = ("| Field | Opt | Value | Description |\n|---|---|---|---|\n"
-          "| Organisation | M | SK@ORGANISATION | Competitor's organisation |\n"
+          "| Supplier | M | SK@SUPPLIER | Supplier of the part |\n"
           "|  |  | Id |  |\n"
           "| SortOrder | M | Positive Integer | Order used to sort |\n")
     assert compare_tables(primary, markdown_document(md, source="doc.pdf", reader="pdf-inspector")) == []
@@ -369,20 +369,20 @@ def test_a_converter_row_continued_in_the_next_table_is_joined():
     """A row the page breaks: the converter's part on the next page is the
     first row of a table of its own, its empty columns dropped."""
     primary = _doc(_table([["Size", "O", "SK@PART_SIZE Size", "Size code"],
-                           ["Code", "M", "SC@Statistics Code", "A code"]]), reader="ruled-grid")
+                           ["Code", "M", "SK@Tally Code", "A code"]]), reader="ruled-grid")
     md = ("| Size | O | SK@PART_SIZE | Size code |\n|---|---|---|---|\n\n"
           "Example Data Feed\n\n"
           "| Size |\n|---|\n\n"
-          "| Code | M | SC@Statistics Code | A code |\n|---|---|---|---|\n")
+          "| Code | M | SK@Tally Code | A code |\n|---|---|---|---|\n")
     assert compare_tables(primary, markdown_document(md, source="doc.pdf", reader="pdf-inspector")) == []
 
 
 def test_a_code_a_converter_keeps_broken_at_a_line_end_is_the_code():
     """`MS_ITEM_UP- DATE`, `AFTER_LA- ST_COUNT`: a code broken where the
     cell wraps, as converters keep it."""
-    primary = _doc(_table([["DocumentType", "MS_ITEM MS_ITEM_UPDATE", "List of items"],
+    primary = _doc(_table([["RecordFamily", "MS_ITEM MS_ITEM_UPDATE", "List of items"],
                            ["", "Code", "AFTER_LAST_COUNT"]]), reader="ruled-grid")
-    md = ("| DocumentType | MS_ITEM MS_ITEM_UP- DATE | List of items |\n|---|---|---|\n"
+    md = ("| RecordFamily | MS_ITEM MS_ITEM_UP- DATE | List of items |\n|---|---|---|\n"
           "| Code | AFTER_LA- ST_COUNT | |\n")
     assert compare_tables(primary, markdown_document(md, source="doc.pdf", reader="pdf-inspector")) == []
 
@@ -498,15 +498,15 @@ def test_a_tree_held_as_one_row_on_each_page_is_one_run_per_page():
     page; the drawn grid one row per page under the header."""
     header = ["Level 1", "Level 2"]
     primary = _on_pages([(header, 0), (["Order (0,1)", ""], 0), (["", "Kind Shop Tags"], 0),
-                         (header, 1), (["", "UnitDateTime (0,1)"], 1), (["", "StartDate EndDate"], 1),
-                         (header, 2), (["", "ExtendedInfo (0,N)"], 2), (["", "Type Code Pos Value"], 2),
-                         (["", "Extension (0,N)"], 2),
-                         (header, 3), (["", "VenueDescription (0,1)"], 3), (["", "Venue VenueName"], 3)])
+                         (header, 1), (["", "StockDate (0,1)"], 1), (["", "FirstDay LastDay"], 1),
+                         (header, 2), (["", "ExtraNote (0,N)"], 2), (["", "Kind Label Slot Amount"], 2),
+                         (["", "Addition (0,N)"], 2),
+                         (header, 3), (["", "ShopDetail (0,1)"], 3), (["", "Shop ShopName"], 3)])
     secondary = [_on_pages([(header, 0), (["Order (0,1) Kind Shop Tags", ""], 0)]),
-                 _on_pages([(header, 1), (["UnitDateTime (0,1) StartDate EndDate", ""], 1)]),
+                 _on_pages([(header, 1), (["StockDate (0,1) FirstDay LastDay", ""], 1)]),
                  _on_pages([(header, 2),
-                            (["ExtendedInfo (0,N) Type Code Pos Value Extension (0,N)", ""], 2)]),
-                 _on_pages([(header, 3), (["VenueDescription (0,1) Venue VenueName", ""], 3)])]
+                            (["ExtraNote (0,N) Kind Label Slot Amount Addition (0,N)", ""], 2)]),
+                 _on_pages([(header, 3), (["ShopDetail (0,1) Shop ShopName", ""], 3)])]
     unchecked: list = []
     flags = compare_tables(_doc(primary), _doc(*secondary, reader="ruled-grid"), unchecked)
     assert [(f.check, f.page, f.anchor["row"]) for f in flags] == [
@@ -521,11 +521,11 @@ def test_rows_held_as_one_in_a_drawn_table_over_several_pages_are_one_run_per_pa
     later pages are looked for on their own pages too."""
     primary = _on_pages([(["Level 1", "Level 2"], 0), (["Order (0,1)", ""], 0),
                          (["", "Kind Shop Tags"], 0),
-                         (["", "UnitDateTime (0,1)"], 1), (["", "StartDate EndDate"], 1),
-                         (["", "VenueDescription (0,1)"], 2), (["", "Venue VenueName"], 2)])
+                         (["", "StockDate (0,1)"], 1), (["", "FirstDay LastDay"], 1),
+                         (["", "ShopDetail (0,1)"], 2), (["", "Shop ShopName"], 2)])
     secondary = _on_pages([(["Level 1", "Level 2"], 0), (["Order (0,1) Kind Shop Tags", ""], 0),
-                           (["UnitDateTime (0,1) StartDate EndDate", ""], 1),
-                           (["VenueDescription (0,1) Venue VenueName", ""], 2)])
+                           (["StockDate (0,1) FirstDay LastDay", ""], 1),
+                           (["ShopDetail (0,1) Shop ShopName", ""], 2)])
     flags = compare_tables(_doc(primary), _doc(secondary, reader="ruled-grid"))
     assert [(f.check, f.page, f.anchor["row"]) for f in flags] == [
         ("second-reading-merged", 0, 1), ("second-reading-merged", 1, 3), ("second-reading-merged", 2, 5)]
@@ -565,9 +565,9 @@ def test_rows_held_as_one_are_looked_for_on_their_own_page_before_the_page_befor
     """The same two nodes end one page and start the next; the drawn grid has
     the first page's as they are and the next page's as one row: the run is
     the next page's."""
-    rows = [(["", "Type Code Pos Value"], 0), (["", "Extension (0,N)"], 0),
-            (["", "Type Code Pos Value"], 1), (["", "Extension (0,N)"], 1)]
-    secondary = [_on_pages(rows[:2]), _on_pages([(["Type Code Pos Value Extension (0,N)"], 1)])]
+    rows = [(["", "Kind Label Slot Amount"], 0), (["", "Addition (0,N)"], 0),
+            (["", "Kind Label Slot Amount"], 1), (["", "Addition (0,N)"], 1)]
+    secondary = [_on_pages(rows[:2]), _on_pages([(["Kind Label Slot Amount Addition (0,N)"], 1)])]
     unchecked: list = []
     flags = compare_tables(_doc(_on_pages(rows)), _doc(*secondary, reader="ruled-grid"), unchecked)
     assert [(f.check, f.page, f.anchor) for f in flags] == [
@@ -790,14 +790,14 @@ def _tree(*held, last_drawn=True):
     on the pages `held` as furniture, and (`last_drawn`) starts a table of its own
     on the last page, with the header."""
     primary = _on_pages([(LEVELS, 0), (["Order (0,1)", ""], 0), (["", "Kind Shop Tags"], 0),
-                         (LEVELS, 1), (["", "UnitDateTime (0,1)"], 1), (["", "StartDate EndDate"], 1),
-                         (LEVELS, 2), (["", "ExtendedInfo (0,N)"], 2), (["", "Type Code Pos Value"], 2),
-                         (LEVELS, 3), (["", "VenueDescription (0,1)"], 3), (["", "Venue VenueName"], 3)])
+                         (LEVELS, 1), (["", "StockDate (0,1)"], 1), (["", "FirstDay LastDay"], 1),
+                         (LEVELS, 2), (["", "ExtraNote (0,N)"], 2), (["", "Kind Label Slot Amount"], 2),
+                         (LEVELS, 3), (["", "ShopDetail (0,1)"], 3), (["", "Shop ShopName"], 3)])
     last = [(LEVELS, 3)] if last_drawn else []
     drawn = _grid([(LEVELS, 0), (["Order (0,1) Kind Shop Tags", ""], 0),
-                   (["UnitDateTime (0,1) StartDate EndDate", ""], 1),
-                   (["ExtendedInfo (0,N) Type Code Pos Value", ""], 2)],
-                  last + [(["VenueDescription (0,1) Venue VenueName", ""], 3)],
+                   (["StockDate (0,1) FirstDay LastDay", ""], 1),
+                   (["ExtraNote (0,N) Kind Label Slot Amount", ""], 2)],
+                  last + [(["ShopDetail (0,1) Shop ShopName", ""], 3)],
                   held=[(LEVELS, page) for page in held])
     return _doc(primary), drawn
 
@@ -968,7 +968,7 @@ def test_a_copy_the_other_reading_holds_holds_one_row_only():
 
 
 def test_a_row_after_a_row_of_its_own_page_is_no_copy():
-    """Rows the tag tree holds out of page order (SYOG26's The general document): a row after
+    """Rows the tag tree holds out of page order (as a long reference file can): a row after
     another row of its page is not at the page's top, whatever the row just
     before it, and furniture on the page's first row does not hold it."""
     rows = [(HEAD, 0), (["D0", "x"], 0), (["D1", "x"], 1), (["D2", "x"], 0), (HEAD, 1), (["D3", "x"], 1)]
@@ -1131,14 +1131,14 @@ def _hidden_column(slash=(286, 291), value="MS_A MS_A_UPDATE", order=("value", "
     """One document's header values: Word's narrow column with hidden borders, empty
     but for the `/` printed after the Value's first line."""
     parts = {"value": (value, 160, 238), "slash": ("/", *slash)}
-    row = _tagged(("DocumentType", 64, 119), *(parts[p] for p in order), ("List of A message", 293, 438),
+    row = _tagged(("RecordFamily", 64, 119), *(parts[p] for p in order), ("List of A message", 293, 438),
                   top=660)
     return _doc(Table([_tagged(*HIDDEN, top=680), row], 0))
 
 
 def _drawn_values(value="MS_A MS_A_UPDATE /", comment="List of A message"):
     return _doc(Table([_cells(*DRAWN_HEAD, top=684, bottom=670),
-                       _cells(("DocumentType", 63, 159), (value, 159, 292), (comment, 292, 546),
+                       _cells(("RecordFamily", 63, 159), (value, 159, 292), (comment, 292, 546),
                               top=670, bottom=640)], 0), reader="ruled-grid")
 
 
@@ -1170,13 +1170,13 @@ def test_cells_exchanged_in_a_row_with_cells_drawn_as_one_are_still_a_disagreeme
     """Must still detect: the tag tree's first cell holds the Comment, whose
     glyphs lie in the drawn Comment cell; each cell's text is a drawn cell's,
     but not in the drawn cells' order."""
-    row = _tagged(("List of A message", 293, 438), ("DocumentType", 64, 119), ("MS_A MS_A_UPDATE", 160, 238),
+    row = _tagged(("List of A message", 293, 438), ("RecordFamily", 64, 119), ("MS_A MS_A_UPDATE", 160, 238),
                   ("/", 286, 291), top=660)
     flags = compare_tables(_doc(Table([_tagged(*HIDDEN, top=680), row], 0)), _drawn_values())
     assert flags and {f.anchor["row"] for f in flags} == {1} and 0 in {f.anchor["cell"] for f in flags}
     # The Comment read before the Value, after an empty cell: no cell falls
     # behind its drawn column, but the drawn cells' order is not kept.
-    row = _tagged(("DocumentType", 64, 119), "", ("List of A message", 293, 438), ("MS_A MS_A_UPDATE", 160, 238),
+    row = _tagged(("RecordFamily", 64, 119), "", ("List of A message", 293, 438), ("MS_A MS_A_UPDATE", 160, 238),
                   ("/", 286, 291), top=660)
     flags = compare_tables(_doc(Table([_tagged(*HIDDEN, top=680), row], 0)), _drawn_values())
     assert flags and {f.anchor["row"] for f in flags} == {1}
@@ -1202,21 +1202,21 @@ def test_a_row_lacking_an_empty_cell_the_drawn_grid_has_stays_a_disagreement_tho
     first cell, so its values sit one column off; another drawn cell holds
     two of its cells. One document's shape (the Value and Description of a row's
     part on the next page, the drawn grid missing their border), and the
-    LIST_STATUS shape with a Code and Description drawn as one."""
+    SHELF_STATE shape with a Code and Description drawn as one."""
     header = _tagged(("Field", 62, 90), ("Value", 132, 150), ("Description", 222, 270), top=718)
     drawn_header = _cells(("Field", 60, 130), ("Value", 130, 220), ("Description", 220, 540),
                           top=720, bottom=706)
-    shifted = _doc(Table([header, _tagged(("WP WHIP", 132, 170), ("WP-Wild Pitches", 222, 300))], 0))
-    merged = _doc(Table([drawn_header, _cells("", ("WP WHIP WP-Wild Pitches", 130, 540))], 0), reader="ruled-grid")
+    shifted = _doc(Table([header, _tagged(("QK QSET", 132, 170), ("QK-Quick Packet", 222, 300))], 0))
+    merged = _doc(Table([drawn_header, _cells("", ("QK QSET QK-Quick Packet", 130, 540))], 0), reader="ruled-grid")
     flags = compare_tables(shifted, merged)
     assert [f.anchor for f in flags] == [{"table": 0, "row": 1, "cell": 0}, {"table": 0, "row": 1, "cell": 1}]
     # The same row with its empty cell is joined: the drawn grid holds its two cells as one.
-    right = _doc(Table([header, _tagged("", ("WP WHIP", 132, 170), ("WP-Wild Pitches", 222, 300))], 0))
+    right = _doc(Table([header, _tagged("", ("QK QSET", 132, 170), ("QK-Quick Packet", 222, 300))], 0))
     as_text: dict = {}
     assert compare_tables(right, merged, [], as_text) == [] and as_text == {"cells": 1}
-    # LIST_STATUS read as a Type, its Code and Description in one drawn cell.
-    status = _doc(Table([_tagged(("LIST_STATUS", 82, 160), ("X", 202, 210), ("Some text", 300, 360))], 0))
-    drawn = _doc(Table([_cells("", ("LIST_STATUS", 80, 200), ("X Some text", 200, 540))], 0), reader="ruled-grid")
+    # SHELF_STATE read as a Type, its Code and Description in one drawn cell.
+    status = _doc(Table([_tagged(("SHELF_STATE", 82, 160), ("X", 202, 210), ("Some text", 300, 360))], 0))
+    drawn = _doc(Table([_cells("", ("SHELF_STATE", 80, 200), ("X Some text", 200, 540))], 0), reader="ruled-grid")
     assert [f.anchor["cell"] for f in compare_tables(status, drawn)] == [0, 1, 2]
 
 
@@ -1369,7 +1369,7 @@ def _placed(*rows):
 
 
 def test_a_row_out_of_page_order_is_paired_and_flagged_as_such():
-    """SYOG26 The general document's MS_ESL tree: the tag tree holds a row of an earlier page
+    """A long reference file's tree: the tag tree holds a row of an earlier page
     after a row of a later one. The drawn grid has it, the same, at the same
     place, in page order: one flag says the readings hold it in another
     order, and where the drawn grid has it; it is compared (no row left
@@ -1435,14 +1435,14 @@ def test_a_row_out_of_order_whose_twin_is_on_the_next_page_is_two_missing_rows()
 
 
 def _change_log(rest="and its end on the next page",
-                held="Version Status Changes V1.0 SFR N/A V1.1 APP First part of the change"):
-    """SYOG26 CCDEFN's change log: the page draws no inner borders, so the
+                held="Version Status Changes V1.0 DRF N/A V1.1 FIN First part of the change"):
+    """A change log whose page draws no inner borders, so the
     drawn grid holds each page's part as one cell (`held`, then `rest`). The
     tag tree's last row goes on over the page (joined at the break)."""
-    last = [Cell([Run("V1.1", page=0)]), Cell([Run("APP", page=0)]),
+    last = [Cell([Run("V1.1", page=0)]), Cell([Run("FIN", page=0)]),
             Cell([Run("First part of the change", page=0), Run(" "), Run("and its end on the next page", page=1)])]
     primary = _doc(Table([[Cell([Run(t, page=0)]) for t in ("Version", "Status", "Changes")],
-                          [Cell([Run(t, page=0)]) for t in ("V1.0", "SFR", "N/A")], last], 0))
+                          [Cell([Run(t, page=0)]) for t in ("V1.0", "DRF", "N/A")], last], 0))
     drawn = _doc(_on_pages([([held], 0)]), _on_pages([([rest], 1)]), reader="ruled-grid")
     return primary, drawn
 
@@ -1464,7 +1464,7 @@ def test_drawn_rows_holding_more_than_the_run_and_its_rest_are_no_run():
     """Must still detect: the next page's drawn row holds the rest and more,
     or the page's drawn row the run and more. Taken as the run, the more
     would never be compared."""
-    for log in (_change_log("and its end on the next page V1.2 APP More"),
-                _change_log(held="Version Status Changes V1.0 SFR N/A V1.1 APP First part of the change V1.2")):
+    for log in (_change_log("and its end on the next page V1.2 FIN More"),
+                _change_log(held="Version Status Changes V1.0 DRF N/A V1.1 FIN First part of the change V1.2")):
         flags = compare_tables(*log)
         assert flags and "second-reading-merged" not in {f.check for f in flags}

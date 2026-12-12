@@ -74,3 +74,18 @@ def test_a_workbook_reads_in_document_mode_and_has_no_pages(tmp_path):
         parse(path, pages="1")
     with pytest.raises(ConversionError, match="reads PDFs"):
         parse(path, mode="tables")
+
+
+def test_a_formula_with_no_stored_value_gives_its_formula(tmp_path):
+    path = _book(tmp_path, {"Stock": [["Item", "Qty", "Double"], ["Bolt", 4, "=B2*2"]]})
+    assert _shape(read_workbook(path)) == [(2, "Stock"), [["Item", "Qty", "Double"], ["Bolt", "4", "=B2*2"]]]
+
+
+def test_leading_empty_rows_and_columns_are_cut(tmp_path):
+    path = _book(tmp_path, {"Stock": [[None, None, None], [None, None, None], [None, "Item", "Qty"],
+                                      [None, "Bolt", 4]]})
+    assert _shape(read_workbook(path)) == [(2, "Stock"), [["Item", "Qty"], ["Bolt", "4"]]]
+
+
+def test_a_workbook_has_no_title_from_its_sheet_names(tmp_path):
+    assert "title" not in parse(_book(tmp_path, {"Stock": [["Item"], ["Bolt"]]}))

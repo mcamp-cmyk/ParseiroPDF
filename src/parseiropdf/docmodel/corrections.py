@@ -246,9 +246,9 @@ def load_corrections(source) -> list[Correction]:
             raise ValueError(f"{name}not YAML ({exc})") from None
     else:
         name, data = "corrections: ", source
-    entries = data.get("corrections", []) if isinstance(data, dict) else data
-    if not isinstance(entries or [], list):
-        raise ValueError(f"{name}the corrections are a list of entries")
+    entries = data.get("corrections") if isinstance(data, dict) else data
+    if not isinstance(entries or [], list) or (isinstance(data, dict) and "corrections" not in data):
+        raise ValueError(f"{name}the corrections are a list of entries, or a mapping whose `corrections` is one")
     raw = []
     for n, e in enumerate(entries or [], start=1):
         if not isinstance(e, dict):

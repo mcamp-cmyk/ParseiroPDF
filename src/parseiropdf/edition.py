@@ -5,7 +5,7 @@ import datetime
 import re
 from pathlib import Path
 
-from .sections import _heading
+from .sections import _headings
 
 # The cover and its revision table come first: an edition is read from these lines only, so that a version a later
 # page quotes ("as of version 1.0 ...") is not taken for the document's.
@@ -21,9 +21,9 @@ _MONTH_DAY = re.compile(r"\b" + _MONTH + r"\s+(\d{1,2}),\s+(\d{4})\b", re.IGNORE
 _MARKUP = re.compile(r"[|*#`]+")
 
 
-def title_of(path, markdown: str) -> str | None:
-    """The PDF's own title (its document information's Title) when it has one, else the Markdown's first heading;
-    None when neither says."""
+def title_of(path, markdown: str, *, headings: bool = True) -> str | None:
+    """The PDF's own title (its document information's Title) when it has one, else (with `headings`) the
+    Markdown's first heading outside a code fence; None when neither says."""
     path = Path(path)
     with open(path, "rb") as f:
         is_pdf = f.read(5) == b"%PDF-"
@@ -31,8 +31,10 @@ def title_of(path, markdown: str) -> str | None:
         title = _pdf_title(path)
         if title:
             return title
-    return next((text for text in (_heading(line) for line in markdown.splitlines()) if text and text[1]),
-                (None, None))[1]
+    if not headings:
+        return None
+    found = _headings(markdown.splitlines(keepends=True))
+    return next((text for _, (_, text) in sorted(found.items()) if text), None)
 
 
 def _pdf_title(path: Path) -> str:
