@@ -998,7 +998,13 @@ def test_a_border_more_than_min_gap_off_its_cluster_s_line_is_not_snapped_onto_i
 
 
 def _drawn(tmp_path, ops: list[str]):
-    """A page drawn from raw content operators (rectangles and Helvetica text)."""
+    """The text of each cell, per row, of each table of a page drawn from raw content operators (rectangles and
+    Helvetica text)."""
+    return [[[c.text() for c in row] for row in t.rows] for t in _drawn_doc(tmp_path, ops).tables()]
+
+
+def _drawn_doc(tmp_path, ops: list[str]):
+    """The ruled reading of a page drawn from raw content operators."""
     from tests.tagged_pdfgen import write_pdf
 
     stream = "\n".join(ops).encode("latin-1")
@@ -1009,7 +1015,7 @@ def _drawn(tmp_path, ops: list[str]):
             5: b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"}
     path = tmp_path / "drawn.pdf"
     path.write_bytes(write_pdf(objs, header=b"%PDF-1.7\n"))
-    return [[[c.text() for c in row] for row in t.rows] for t in read_ruled_pdf(path).tables()]
+    return read_ruled_pdf(path)
 
 
 def _rect(x0, y0, x1, y1, grey=0.0):
@@ -1035,12 +1041,14 @@ def _three_column_borders(top, bottom, xs=(50, 170, 290, 410)):
 def test_a_dark_cell_among_white_ones_does_not_part_a_table_without_inner_borders(tmp_path):
     """A dark status cell in the uppermost row of a table
     that draws no row borders is the cell's content; its edge closes no
-    row across the table."""
+    row across the table. The records it sets one per line are parted by the
+    records rule, not by that edge."""
     ops = _three_column_borders(700, 628) + [_rect(170.25, 682, 289.75, 699.75, 0.3)]
     for k, (a, b, c) in enumerate((("A1", "LATE", "Alpha"), ("A2", "ok", "Beta"), ("A3", "ok", "Gamma"))):
         y = 700 - 18 * k - 13
         ops += [_txt(53, y, a), _txt(173, y, b), _txt(293, y, c)]
-    assert len(_drawn(tmp_path, ops)[0]) == 1
+    [first, *_] = _drawn_doc(tmp_path, ops).tables()[0].rows
+    assert [(c.text(), c.added_borders) for c in first] == [(t, {"bottom": "records"}) for t in ("A1", "LATE", "Alpha")]
 
 
 def test_a_paragraph_s_shading_flush_with_its_cell_parts_nothing(tmp_path):
@@ -1507,3 +1515,54 @@ def test_the_record_of_an_added_border_is_in_the_model_file(tmp_path):
     assert again.tables()[0].rows[1][1].added_borders == {"right": "invisible"}
     assert "added_borders" not in Cell([]).to_json()
     assert "added_borders" not in doc.to_json()["blocks"][0]["rows"][1][0]
+
+
+# -- a table that draws its column lines and no line between its records ------------------------------------------
+
+_RECORDS = [["Alder", "12", "3.5"], ["Birch", "", "2.25"], ["Cedar", "31", "8.0"], ["Dogwood", "4", "1.75"]]
+
+
+def _unruled_body(records):
+    """Body rows whose cells leave out their top and bottom borders: the table's column lines run down the body with
+    no line between records."""
+    last = len(records) - 1
+    return [[{"text": t, "open": ("top", "bottom") if i < last else ("top",)} for t in row]
+            for i, row in enumerate(records)]
+
+
+def test_records_with_no_line_between_them_are_rows_of_their_own(tmp_path):
+    _, doc = _read(tmp_path, [[[["Tree", "Count", "Height"]] + _unruled_body(_RECORDS)]])
+    assert _rows(render_markdown(doc)) == ["|Tree|Count|Height|"] + [f"|{'|'.join(r)}|" for r in _RECORDS]
+
+
+def test_a_border_put_between_records_is_recorded_on_their_cells(tmp_path):
+    rows = _added(tmp_path, [[[["Tree", "Count", "Height"]] + _unruled_body(_RECORDS)]])
+    assert rows[1][0] == ("Alder", {"bottom": "records"})
+    assert rows[2][0] == ("Birch", {"top": "records", "bottom": "records"})
+    assert rows[4][0] == ("Dogwood", {"top": "records"})
+    assert rows[0][0] == ("Tree", {})
+
+
+def test_a_value_wrapped_onto_a_second_line_stays_in_its_record(tmp_path):
+    records = [["Alder", "12", "3.5"], ["Birch", "7", "2.25"], [Run("Cedar\nred"), "31", "8.0"], ["Dogwood", "4", "1.75"]]
+    _, doc = _read(tmp_path, [[[["Tree", "Count", "Height"]] + _unruled_body(records)]])
+    assert [[c.text() for c in row] for row in doc.tables()[0].rows][3] == ["Cedar red", "31", "8.0"]
+
+
+def test_two_lists_set_side_by_side_stay_one_row(tmp_path):
+    # Two cells of lines, one item per line, read the same as two columns of records: left whole.
+    lists = _unruled_body([["Kettle", "Spoon"], ["Teapot", "Ladle"], ["Jug", "Whisk"]])
+    _, doc = _read(tmp_path, [[[["Pots", "Tools"]] + lists]])
+    assert [[c.text() for c in row] for row in doc.tables()[0].rows] == [["Pots", "Tools"],
+                                                                         ["Kettle Teapot Jug", "Spoon Ladle Whisk"]]
+
+
+def test_cells_whose_text_wraps_onto_the_same_lines_stay_one_row(tmp_path):
+    # Two cells wrap their text over two lines; the third holds one: wrapped text leaves its neighbours on one line.
+    notes = "boils water quickly and keeps its heat for an hour"
+    remarks = "ships with a spare lid and two extra filters in the box"
+    row = ["Kettle", Run(notes, wrap_at=len("boils water quickly and keeps ")),
+           Run(remarks, wrap_at=len("ships with a spare lid and two "))]
+    _, doc = _read(tmp_path, [[[["Item", "Notes", "Remarks"], row]]], widths=[60, 140, 140])
+    assert len(doc.tables()[0].rows) == 2
+    assert doc.tables()[0].rows[1][1].text() == notes

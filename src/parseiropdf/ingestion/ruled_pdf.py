@@ -98,6 +98,10 @@ SMALL = 0.8
 # (Cell.added_borders).
 INTERRUPTED = "interrupted"
 INVISIBLE = "invisible"
+# A row the page draws no line through that holds records one per line (_find_unruled_rows): the line put between
+# two records, as a cell records it (Cell.added_borders: "top", "bottom").
+RECORDS = "records"
+RECORD_CELLS = 3    # cells holding text, at least, in a row read as records
 DELETED_FILL = (255, 0, 0)
 INSERTED_FILL = (0, 255, 0)
 WHITE = (255, 255, 255)
@@ -490,6 +494,8 @@ class _Grid:
     # _find_invisible_borders): (rule, segment). A cell at one of them
     # records it (Cell.added_borders, _table_of).
     added: list = field(default_factory=list)
+    # The horizontal borders put in between records (_find_unruled_rows): (rule, segment).
+    added_rows: list = field(default_factory=list)
 
     @property
     def bbox(self):
@@ -848,6 +854,7 @@ def _read_page(pdf, index: int, borders: list[float] = (), shading: bool = False
         _drop_hidden_indents(grid, chars)
         _find_interrupted_borders(grid, chars)
         _find_invisible_borders(grid, chars, borders)
+        _find_unruled_rows(grid, chars)
     read = _place(index, grids, chars, late=shading)
     read.furniture = _furniture_lines(index, furniture)
     return read
@@ -994,13 +1001,7 @@ def _find_interrupted_borders(grid: _Grid, chars: list["_Char"]) -> None:
     20 of them beside centred text, and not one of the 20 is a genuine cell (a
     centred table's title cell, a tree's one drawn cell)."""
     by_cell = _by_cell(grid, chars)
-    offsets = []
-    for o, cs in by_cell.items():
-        if cs:
-            words = _words(sorted(cs, key=lambda ch: ch.index))
-            offsets.append(min(w[0] for w in words) - grid.xs[o[1]])
-            offsets.append(grid.xs[o[1] + grid.origins[o][1]] - max(w[1] for w in words))
-    padding = min([o for o in offsets if o > 0] or [0.0])
+    padding = _padding(grid, by_cell)
     added = []
     for (r, c), (rows, cols) in grid.origins.items():
         if rows != 1 or cols < 2 or not by_cell.get((r, c)):
@@ -1153,6 +1154,61 @@ def _find_invisible_borders(grid: _Grid, chars: list["_Char"], borders=()) -> No
         grid.xs = sorted(grid.xs + [at])
         grid.origins, grid.owner = {}, {}
         _cells(grid, hs, vs + added)
+
+
+def _padding(grid: _Grid, by_cell: dict) -> float:
+    """The table's padding: the smallest gap between any of its cells' text and either side of its cell."""
+    offsets = []
+    for o, cs in by_cell.items():
+        if cs:
+            words = _words(sorted(cs, key=lambda ch: ch.index))
+            offsets.append(min(w[0] for w in words) - grid.xs[o[1]])
+            offsets.append(grid.xs[o[1] + grid.origins[o][1]] - max(w[1] for w in words))
+    return min([o for o in offsets if o > 0] or [0.0])
+
+
+def _find_unruled_rows(grid: _Grid, chars: list["_Char"]) -> None:
+    """Split a row where its cells set records one per line: a table that draws its column lines and no line between
+    its records holds them all in one row of the grid.
+
+    A row is read as records when RECORD_CELLS cells at least hold text and each of them holds two lines or more: a
+    row of records fills every column line by line, where wrapped text leaves its neighbours on one line. A line goes
+    in above each line that most of those cells share (a record's first line), not above a line only a few
+    hold (a value wrapped onto a second line). Two lists set side by side in two cells look the same as two columns
+    of records, so a row of two cells is left whole; so is a row with a cell merged across rows, and the first row of
+    a table that draws more than one (a header, whose labels can break onto a second line in several cells)."""
+    by_cell = _by_cell(grid, chars)
+    cuts = []
+    for r in range(1 if len(grid.ys) > 2 else 0, len(grid.ys) - 1):
+        origins = {grid.owner[(r, c)] for c in range(len(grid.xs) - 1)}
+        if any(o[0] != r or grid.origins[o][0] != 1 for o in origins):
+            continue
+        cells = []          # each cell's lines of words, top to bottom
+        for o in origins:
+            lines: list[list] = []
+            for w in _words(sorted(by_cell.get(o, []), key=lambda ch: ch.index)):
+                if lines and _one_line(lines[-1][0], w):
+                    lines[-1].append(w)
+                else:
+                    lines.append([w])
+            if lines:
+                cells.append(lines)
+        if len(cells) < RECORD_CELLS or any(len(lines) < 2 for lines in cells):
+            continue
+        heights = sorted(_cluster([line[0][2] for lines in cells for line in lines], 2.0), reverse=True)
+        words = [w for lines in cells for line in lines for w in line]
+        for upper, lower in zip(heights, heights[1:]):
+            sharing = sum(any(abs(line[0][2] - lower) <= 2.0 for line in lines) for lines in cells)
+            if 2 * sharing > len(cells):
+                bottom = min(w[3] for w in words if abs(w[2] - upper) <= 2.0)
+                top = max(w[4] for w in words if abs(w[2] - lower) <= 2.0)
+                cuts.append(_Seg((bottom + top) / 2, grid.xs[0], grid.xs[-1]))
+    if cuts:
+        grid.hs = grid.hs + cuts
+        grid.added_rows.extend((RECORDS, seg) for seg in cuts)
+        grid.ys = sorted(grid.ys + [seg.pos for seg in cuts], reverse=True)
+        grid.origins, grid.owner = {}, {}
+        _cells(grid, grid.hs, grid.vs)
 
 
 def _place(index: int, grids: list[_Grid], chars: list[_Char], late: bool = False) -> _PageRead:
@@ -1392,13 +1448,18 @@ def _table_of(grid: _Grid, runs: dict) -> tuple[Table, list[float]]:
 
 def _added_edges(grid: _Grid, origin: tuple) -> dict:
     """The edges of the cell at `origin` that the text rules put a border at:
-    {"left" | "right": rule}. A border counts for the cell when it lies on
-    the edge and runs along most of its height."""
+    {"left" | "right" | "top" | "bottom": rule}. A border counts for the cell
+    when it lies on the edge and runs along most of its side."""
     top, bottom = grid.ys[origin[0]], grid.ys[origin[0] + grid.origins[origin][0]]
+    left, right = grid.xs[origin[1]], grid.xs[origin[1] + grid.origins[origin][1]]
     out = {}
-    for side, x in (("left", grid.xs[origin[1]]), ("right", grid.xs[origin[1] + grid.origins[origin][1]])):
+    for side, x in (("left", left), ("right", right)):
         for rule, seg in grid.added:
             if abs(seg.pos - x) <= SNAP and min(seg.hi, top) - max(seg.lo, bottom) > (top - bottom) / 2:
+                out.setdefault(side, rule)
+    for side, y in (("top", top), ("bottom", bottom)):
+        for rule, seg in grid.added_rows:
+            if abs(seg.pos - y) <= SNAP and min(seg.hi, right) - max(seg.lo, left) > (right - left) / 2:
                 out.setdefault(side, rule)
     return out
 

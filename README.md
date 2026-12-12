@@ -304,6 +304,10 @@ only as far as the body goes.
 - `--verify` and `--corrections` read the whole file, whatever `--pages` asks.
 - The document reader reads files that tag their tables or draw their table borders. A table printed as aligned text
   with no rules and no tags is found by the page reader only.
+- A ruled table that draws its column lines and no line between its records is read a record per row when three
+  cells or more hold text and each holds two lines or more: a row border goes in above each line that most of those
+  cells start. A table under three columns wide, a row where some cell keeps to one line, and the first row of a table
+  that draws more than one stay whole; a value that wraps onto a line the other cells leave empty stays in its record.
 - The page reader decides tables from the words' places; a table of very few columns, or a body of prose, may be
   read as lines of text.
 - In `tables` mode, a line of text set close under a table in the body (a note a few millimetres below it) may be read
