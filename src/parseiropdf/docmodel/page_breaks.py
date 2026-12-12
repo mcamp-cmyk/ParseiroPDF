@@ -26,6 +26,17 @@ the rows above it). Word closes both parts at the
 page break with a border, as it closes every row, so the drawn grid tells
 nothing more: a bar the page breaks (one cell, starting where the row above
 starts) is two rows.
+
+Word repeats a table's first rows (its heading, a note, its column
+headings) at the top of each page the table goes on to, before the part of
+the row the break cut: the part continues the row before those repeated
+rows, which stay where they are. Rows are only taken for such a repeat when
+they are the table's own first rows, in order, from its first row (from its
+second in the ruled grid that checks a tag tree: join_page_split_rows),
+with a row between, and start a later page than the row before them: a
+sub-table's header that starts a page repeats nothing, and the row under it
+is a row. Nor is a row after them whose merged cells the next row goes on
+with: it starts its group's rows on that page.
 """
 from __future__ import annotations
 
@@ -36,21 +47,47 @@ from .model import Cell, Paragraph, Run, Table
 _SAME_COLUMN = 2.0
 
 
-def join_page_split_rows(blocks: list) -> int:
+def join_page_split_rows(blocks: list, *, second_reading: bool = False) -> int:
     """Join, in place, each table row that continues the row above it over a
     page break, in its table or in the table before it when the two tables
-    meet at that break (the ruled grid starts a table on each page); a table
-    the join leaves empty is dropped. Returns how many rows were joined."""
+    meet at that break (the ruled grid starts a table on each page; the tag
+    tree may start one after the rows the page's top repeats); a table the
+    join leaves empty is dropped. Returns how many rows were joined.
+
+    A page's top repeats a table's rows from its first. `second_reading`: the
+    ruled grid that checks a tag tree (second_reading.secondary_for), which
+    reads a table's heading bar (a one-cell row such as "Change Log") on its
+    first page only, so its repeat starts at the second row when the first is
+    such a bar (a ruled table that starts at a page's top, within a table,
+    starts with no bar); and which may start a table at the repeat that opens
+    with the heading bar, the part under it. The drawn cells the tag tree is
+    regrouped by read neither: they are compared with the tagged rows before
+    the tag tree joins them."""
     joined = 0
+    starts = (0, 1) if second_reading else (0,)
     previous = None             # the table just before, with nothing between
     for block in list(blocks):
         if not isinstance(block, Table):
             previous = None
             continue
         rows = []
-        for row in block.rows:
-            above = rows[-1] if rows else (previous.rows[-1] if previous and previous.rows else None)
+        for k, row in enumerate(block.rows):
+            # The rows above: this table's so far, or at its first row the table before it.
+            seq = rows or (previous.rows if previous is not None else [])
+            above = _above(seq, starts) if seq else None
+            # This table so far repeats, from its heading bar, the first rows of the table
+            # before it at a page's top. Not a structure tree's "Level" headings: the ruled
+            # grid reads such a tree on each page as one row.
+            if (second_reading and rows and _bar(rows[0]) and above is rows[-1]
+                    and previous is not None
+                    and _above(previous.rows + rows, starts) is previous.rows[-1]):
+                seq, above = previous.rows + rows, previous.rows[-1]
             part = _placed(above, row) if above is not None else None
+            below = block.rows[k + 1] if k + 1 < len(block.rows) else []
+            # Past the repeated rows, a row whose merged cells the next row continues is the
+            # top of a merged group on its page: a row of its own.
+            if above is not None and above is not seq[-1] and any(c.continued for c in below):
+                part = None
             if part is not None and _continues(above, part):
                 for top, below in zip(above, part):
                     if below.text().strip():
@@ -66,6 +103,34 @@ def join_page_split_rows(blocks: list) -> int:
             continue
         previous = block
     return joined
+
+
+def _above(rows: list, repeats_from: tuple[int, ...]) -> list:
+    """The row a row below `rows` may continue: the last, or the one before
+    the last rows when those repeat the table's first rows at a page's top,
+    from one of the rows `repeats_from` names; before each page's repeat in
+    turn when the row runs over several pages."""
+    end = len(rows)
+    while True:
+        for m in range((end - 1) // 2, 0, -1):
+            before, top = rows[end - m - 1], rows[end - m:end]
+            if (any(j + m < end - m and all(_same(a, b) for a, b in zip(rows[j:j + m], top))
+                    for j in repeats_from if j == 0 or _bar(rows[0]))
+                    and _pages(before) and _pages(top[0])
+                    and min(_pages(before)) < min(_pages(top[0]))):
+                end -= m
+                break
+        else:
+            return rows[end - 1]
+
+
+def _bar(row) -> bool:
+    """A heading bar: one cell with text."""
+    return sum(bool(c.text().strip()) for c in row) == 1
+
+
+def _same(a, b) -> bool:
+    return len(a) == len(b) and all(x.text() == y.text() for x, y in zip(a, b))
 
 
 def _continues(above, row) -> bool:

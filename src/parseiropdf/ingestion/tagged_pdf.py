@@ -226,6 +226,43 @@ class _Tree:
         return False
 
 
+def actual_texts(path: Path) -> list[tuple[int | None, str]]:
+    """(page, text) of every outermost ActualText span of the structure
+    tree, the root's and the ParentTree's alike: the text a drawn word
+    carries, for character accounting to count (the page has none)."""
+    try:
+        tree = _Tree(Path(path))
+    except Exception:
+        return []
+    try:
+        if tree.root is None:
+            return []
+        elements, seen = [], set()
+        stack = [(tree.root, None)] + [(el, None) for el in tree.parent_tree_elements()]
+        while stack:
+            node, page = stack.pop()
+            node = _resolve(node)
+            if not isinstance(node, dict) or "S" not in node or id(node) in seen:
+                continue
+            seen.add(id(node))
+            page = tree.page_of(node, page)
+            elements.append((node, page))
+            stack.extend((kid, page) for kid in tree.kids(node))
+
+        def nested(node) -> bool:
+            parent, hops = _resolve(node.get("P")), 0
+            while isinstance(parent, dict) and hops < 64:
+                if "ActualText" in parent:
+                    return True
+                parent, hops = _resolve(parent.get("P")), hops + 1
+            return False
+
+        return [(page, _string(_resolve(node["ActualText"]))) for node, page in elements
+                if "ActualText" in node and not nested(node)]
+    finally:
+        tree.close()
+
+
 class _PageText:
     """The content of each marked-content id on each page, read with PDFium."""
 

@@ -279,3 +279,136 @@ def _drawn(tmp_path, rows) -> Document:
     return _read(tmp_path, tagged_pdf([rows], ruled=True), "drawn.pdf", read_ruled_pdf)
 
 
+
+
+# -- the rows Word repeats at a page's top ---------------------------------------------------------------------------
+
+_BAR = ("Section: Lane", "", "", "")
+_HEAD = ("Field", "Opt", "Value", "Description")
+
+
+def test_a_part_after_the_rows_word_repeats_at_the_page_top_joins_the_row_before_them():
+    """Word repeats a table's first rows on each page it goes on to: the part
+    of the row the break cut comes after them, and they stay."""
+    table = Table([_row(*_BAR), _row(*_HEAD),
+                   _row("Colour", "Y", "SK@Lane Shade", "The lane's colour"),
+                   _row(*_BAR, page=1), _row(*_HEAD, page=1),
+                   _row("", "", "Code", "", page=1),
+                   _row("Width", "Y", "W(3)", "In centimetres", page=1)])
+    assert join_page_split_rows([table]) == 1
+    assert _texts(table)[2:] == [["Colour", "Y", "SK@Lane Shade Code", "The lane's colour"],
+                                 list(_BAR), list(_HEAD), ["Width", "Y", "W(3)", "In centimetres"]]
+
+
+def test_a_header_at_the_page_top_that_repeats_nothing_keeps_the_row_under_it():
+    """A sub-table's header that starts a page is not the table's opening
+    rows repeated: the row under it is a row of its own."""
+    table = Table([_row(*_BAR), _row("Colour", "Y", "SK@Lane Shade", "The lane's colour"),
+                   _row("Subsection: Mark", "", "", "", page=1), _row("", "", "Code", "", page=1)])
+    assert join_page_split_rows([table]) == 0
+    assert len(table.rows) == 4
+
+
+def test_opening_rows_repeated_on_the_same_page_are_not_a_page_top():
+    table = Table([_row(*_HEAD), _row("Colour", "Y", "SK@Lane Shade", "The lane's colour"),
+                   _row(*_HEAD), _row("", "", "Code", "")])
+    assert join_page_split_rows([table]) == 0
+
+
+def _without_the_bar():
+    return Table([_row(*_BAR), _row(*_HEAD), _row("Colour", "Y", "SK@Lane Shade", "The lane's colour"),
+                  _row(*_HEAD, page=1), _row("", "", "Code", "", page=1)])
+
+
+def test_the_second_reading_counts_a_repeat_without_the_heading_bar():
+    """The ruled grid that checks a tag tree reads a table's heading bar on its first page
+    only: the page's top repeats the column headings, the table's second row."""
+    table = _without_the_bar()
+    assert join_page_split_rows([table], second_reading=True) == 1
+    assert _texts(table)[2:] == [["Colour", "Y", "SK@Lane Shade Code", "The lane's colour"], list(_HEAD)]
+
+
+def test_a_primary_reading_counts_only_a_repeat_from_the_first_row():
+    assert join_page_split_rows([_without_the_bar()]) == 0
+
+
+def test_a_row_the_next_row_continues_a_merged_cell_of_is_a_row():
+    """Cells merged down over a row's lines, across the page: the first line on the next page
+    carries the merged cells the line under it continues, so it starts the group's rows there."""
+    merged = Cell(continued=True)
+    table = Table([_row("Section: Data", "", "", ""),
+                   _row("Kind", "Code", "Description", "Expected"),
+                   _row("AB", "TITLE", "Its kind", "Always"),
+                   [merged, merged, *_row("Its code"), merged],
+                   _row("", "STATE", "Its kind", "When needed"),
+                   _row("Kind", "Code", "Description", "Expected", page=1),
+                   _row("", "", "Its code", "(when there is one)", page=1),
+                   [merged, merged, *_row("Its value", page=1), merged]])
+    assert join_page_split_rows([table], second_reading=True) == 0
+    assert len(table.rows) == 8
+
+
+def test_a_part_that_opens_the_next_table_after_the_repeat_joins_the_row_before_it():
+    """The tag tree may end a table with the rows the page's top repeats and tag the part
+    as the first row of a table of its own."""
+    first = Table([_row(*_BAR), _row(*_HEAD), _row("Order", "N", "Whole number", "Sorts the lanes"),
+                   _row(*_BAR, page=1), _row(*_HEAD, page=1)])
+    second = Table([_row("", "", "", "from the left", page=1),
+                    _row("Width", "Y", "W(3)", "In centimetres", page=1)], 1)
+    assert join_page_split_rows([first, second]) == 1
+    assert _texts(first)[2] == ["Order", "N", "Whole number", "Sorts the lanes from the left"]
+    assert _texts(second) == [["Width", "Y", "W(3)", "In centimetres"]]
+
+
+def test_a_repeat_from_the_second_row_needs_a_heading_bar_first():
+    """A ruled table that starts at a page's top within a table opens on a data row: a
+    subsection heading as its second row, met again at the next page's top, repeats
+    nothing, and the sub-table's rows under it are rows."""
+    def subsection(page):
+        return [Cell(), Cell([Run("Subsection: Mark", page=page)], col_span=3)]
+
+    table = Table([_row("", "Value", "#0", "The count"), subsection(0), _row("", "Code", "LEFT", ""),
+                   _row("EC", "LANE", "Whole number", "The lane"),
+                   subsection(1), _row("", "Code", "RIGHT", "", page=1)])
+    assert join_page_split_rows([table], second_reading=True) == 0
+
+
+def test_the_second_reading_joins_a_part_under_a_repeat_that_starts_a_table():
+    """The ruled grid may start a table at the rows a page's top repeats: the part under them
+    joins the last row of the table before."""
+    def tables():
+        first = Table([_row(*_BAR), _row(*_HEAD), _row("Colour", "Y", "SK@Lane Shade", "The lane's colour")])
+        second = Table([_row(*_BAR, page=1), _row(*_HEAD, page=1), _row("", "", "Code", "", page=1),
+                        _row("Width", "Y", "W(3)", "In centimetres", page=1)], 1)
+        return first, second
+
+    first, second = tables()
+    assert join_page_split_rows([first, second], second_reading=True) == 1
+    assert _texts(first)[2] == ["Colour", "Y", "SK@Lane Shade Code", "The lane's colour"]
+    assert _texts(second) == [list(_BAR), list(_HEAD), ["Width", "Y", "W(3)", "In centimetres"]]
+    assert join_page_split_rows(list(tables())) == 0
+
+
+def test_the_second_reading_keeps_a_tree_under_repeated_level_headings():
+    """A structure tree has no borders between its rows: the ruled grid reads it as one row
+    on each page, under the "Level" headings each page repeats. The tree on the next page is
+    no part of the row before."""
+    levels = ("Level 1", "Level 2", "Level 3")
+    first = Table([_row(*levels), _row("Root (0,1)", "Kind", "Group")])
+    second = Table([_row(*levels, page=1), _row("", "Extra (0,N)", "Code", page=1)], 1)
+    assert join_page_split_rows([first, second], second_reading=True) == 0
+    assert len(second.rows) == 2
+
+
+def test_a_row_over_three_pages_takes_each_page_s_part_past_each_repeat():
+    """A row that runs over three pages: each page's top repeats the opening rows, and both
+    parts join the row, not the repeat before them."""
+    heading, columns = ("Change Log", "", ""), ("Version", "Status", "Changes")
+    table = Table([_row(*heading), _row(*columns), _row("V0.1", "Draft", "First issue"),
+                   _row(*heading, page=1), _row(*columns, page=1), _row("", "", "and its timeline", page=1),
+                   _row(*heading, page=2), _row(*columns, page=2), _row("", "", "and its samples", page=2),
+                   _row("V0.2", "Final", "Editorial", page=2)])
+    assert join_page_split_rows([table]) == 2
+    assert _texts(table)[2] == ["V0.1", "Draft", "First issue and its timeline and its samples"]
+    assert _texts(table)[3:] == [list(heading), list(columns), list(heading), list(columns),
+                                 ["V0.2", "Final", "Editorial"]]
