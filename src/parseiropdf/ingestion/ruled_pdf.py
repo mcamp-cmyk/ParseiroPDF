@@ -43,9 +43,10 @@ from pathlib import Path
 
 from ..docmodel.page_breaks import join_page_split_rows
 from ..docmodel.hyphens import LINE_HYPHEN, resolve_line_hyphens
+from ..pdf.document import PT_PER_MM, Box, Word, _gutter
 from ..pdf.pdfium import holding_pdfium_lock
 from ..pdf.separators import Separators
-from ..pdf.symbols import pdfium_font, symbol_char
+from ..pdf.symbols import pdfium_font, symbol_char, utf16_chars
 from ..docmodel.model import (ARTEFACT, DELETED, INSERTED, KEPT, Cell, Document, Heading,
                               Paragraph, Run, Table)
 from .convert import ConversionError
@@ -98,6 +99,10 @@ SMALL = 0.8
 # (Cell.added_borders).
 INTERRUPTED = "interrupted"
 INVISIBLE = "invisible"
+# A row the page draws no line through that holds records one per line (_find_unruled_rows): the line put between
+# two records, as a cell records it (Cell.added_borders: "top", "bottom").
+RECORDS = "records"
+RECORD_CELLS = 3    # cells holding text, at least, in a row read as records
 DELETED_FILL = (255, 0, 0)
 INSERTED_FILL = (0, 255, 0)
 WHITE = (255, 255, 255)
@@ -490,6 +495,8 @@ class _Grid:
     # _find_invisible_borders): (rule, segment). A cell at one of them
     # records it (Cell.added_borders, _table_of).
     added: list = field(default_factory=list)
+    # The horizontal borders put in between records (_find_unruled_rows): (rule, segment).
+    added_rows: list = field(default_factory=list)
 
     @property
     def bbox(self):
@@ -796,6 +803,7 @@ def _read_page(pdf, index: int, borders: list[float] = (), shading: bool = False
             l, r, b, t = (ctypes.c_double() for _ in range(4))
             count = raw.FPDFText_CountChars(textpage.raw)
             codes = [raw.FPDFText_GetUnicode(textpage.raw, i) for i in range(count)]
+            text = utf16_chars(codes)
             generated = [raw.FPDFText_IsGenerated(textpage.raw, i) == 1 for i in range(count)]
             # PDFium's generated characters that separate nothing the page
             # draws, and where text drawn as images is (pdf/separators.py).
@@ -821,8 +829,10 @@ def _read_page(pdf, index: int, borders: list[float] = (), shading: bool = False
                         if target is chars:
                             furniture.append(gen)
                     continue
+                if not text[i]:                     # a UTF-16 pair's trailing unit (utf16_chars)
+                    continue
                 ch = ("\n" if cp in _LINE_BREAKS else " " if cp == 0xFFFE
-                      else LINE_HYPHEN if cp == 0x02 else chr(cp))
+                      else LINE_HYPHEN if cp == 0x02 else text[i])
                 if 0xF000 <= cp <= 0xF0FF:          # an icon in a symbol font
                     ch = symbol_char(cp, pdfium_font(textpage, i))
                 raw.FPDFText_GetCharBox(textpage.raw, i, l, r, b, t)
@@ -835,8 +845,7 @@ def _read_page(pdf, index: int, borders: list[float] = (), shading: bool = False
                 # Placed where the page draws it: text drawn as an image is
                 # not where its invisible characters are set.
                 box = drawn.drawn_box(i, (l.value, b.value, r.value, t.value))
-                target.append(_Char(i, ch, box, status, raw.FPDFText_GetFontSize(textpage.raw, i),
-                                   _italic(textpage, i)))
+                target.append(_Char(i, ch, box, status, _drawn_size(textpage, i), _italic(textpage, i)))
         finally:
             textpage.close()
     finally:
@@ -845,6 +854,7 @@ def _read_page(pdf, index: int, borders: list[float] = (), shading: bool = False
         _drop_hidden_indents(grid, chars)
         _find_interrupted_borders(grid, chars)
         _find_invisible_borders(grid, chars, borders)
+        _find_unruled_rows(grid, chars)
     read = _place(index, grids, chars, late=shading)
     read.furniture = _furniture_lines(index, furniture)
     return read
@@ -857,6 +867,16 @@ def _furniture_lines(index: int, chars: list[_Char]) -> list:
 
 _ITALIC_FACE = re.compile(r"Italic|Oblique", re.IGNORECASE)
 _FONT_ITALIC = 1 << 6           # the PDF font descriptor's Italic flag
+
+
+def _drawn_size(textpage, index: int) -> float:
+    """The size a character is drawn at, in points: its font size scaled by its text matrix. A typesetter may set
+    every font at size 1 and scale its glyphs by the matrix instead; PDFium's font size alone is 1 then."""
+    import pypdfium2.raw as raw
+
+    m = raw.FS_MATRIX()
+    scale = math.hypot(m.c, m.d) if raw.FPDFText_GetMatrix(textpage.raw, index, ctypes.byref(m)) else 1.0
+    return raw.FPDFText_GetFontSize(textpage.raw, index) * (scale or 1.0)
 
 
 def _italic(textpage, index: int) -> bool:
@@ -991,13 +1011,7 @@ def _find_interrupted_borders(grid: _Grid, chars: list["_Char"]) -> None:
     20 of them beside centred text, and not one of the 20 is a genuine cell (a
     centred table's title cell, a tree's one drawn cell)."""
     by_cell = _by_cell(grid, chars)
-    offsets = []
-    for o, cs in by_cell.items():
-        if cs:
-            words = _words(sorted(cs, key=lambda ch: ch.index))
-            offsets.append(min(w[0] for w in words) - grid.xs[o[1]])
-            offsets.append(grid.xs[o[1] + grid.origins[o][1]] - max(w[1] for w in words))
-    padding = min([o for o in offsets if o > 0] or [0.0])
+    padding = _padding(grid, by_cell)
     added = []
     for (r, c), (rows, cols) in grid.origins.items():
         if rows != 1 or cols < 2 or not by_cell.get((r, c)):
@@ -1150,6 +1164,61 @@ def _find_invisible_borders(grid: _Grid, chars: list["_Char"], borders=()) -> No
         grid.xs = sorted(grid.xs + [at])
         grid.origins, grid.owner = {}, {}
         _cells(grid, hs, vs + added)
+
+
+def _padding(grid: _Grid, by_cell: dict) -> float:
+    """The table's padding: the smallest gap between any of its cells' text and either side of its cell."""
+    offsets = []
+    for o, cs in by_cell.items():
+        if cs:
+            words = _words(sorted(cs, key=lambda ch: ch.index))
+            offsets.append(min(w[0] for w in words) - grid.xs[o[1]])
+            offsets.append(grid.xs[o[1] + grid.origins[o][1]] - max(w[1] for w in words))
+    return min([o for o in offsets if o > 0] or [0.0])
+
+
+def _find_unruled_rows(grid: _Grid, chars: list["_Char"]) -> None:
+    """Split a row where its cells set records one per line: a table that draws its column lines and no line between
+    its records holds them all in one row of the grid.
+
+    A row is read as records when RECORD_CELLS cells at least hold text and each of them holds two lines or more: a
+    row of records fills every column line by line, where wrapped text leaves its neighbours on one line. A line goes
+    in above each line that most of those cells share (a record's first line), not above a line only a few
+    hold (a value wrapped onto a second line). Two lists set side by side in two cells look the same as two columns
+    of records, so a row of two cells is left whole; so is a row with a cell merged across rows, and the first row of
+    a table that draws more than one (a header, whose labels can break onto a second line in several cells)."""
+    by_cell = _by_cell(grid, chars)
+    cuts = []
+    for r in range(1 if len(grid.ys) > 2 else 0, len(grid.ys) - 1):
+        origins = {grid.owner[(r, c)] for c in range(len(grid.xs) - 1)}
+        if any(o[0] != r or grid.origins[o][0] != 1 for o in origins):
+            continue
+        cells = []          # each cell's lines of words, top to bottom
+        for o in origins:
+            lines: list[list] = []
+            for w in _words(sorted(by_cell.get(o, []), key=lambda ch: ch.index)):
+                if lines and _one_line(lines[-1][0], w):
+                    lines[-1].append(w)
+                else:
+                    lines.append([w])
+            if lines:
+                cells.append(lines)
+        if len(cells) < RECORD_CELLS or any(len(lines) < 2 for lines in cells):
+            continue
+        heights = sorted(_cluster([line[0][2] for lines in cells for line in lines], 2.0), reverse=True)
+        words = [w for lines in cells for line in lines for w in line]
+        for upper, lower in zip(heights, heights[1:]):
+            sharing = sum(any(abs(line[0][2] - lower) <= 2.0 for line in lines) for lines in cells)
+            if 2 * sharing > len(cells):
+                bottom = min(w[3] for w in words if abs(w[2] - upper) <= 2.0)
+                top = max(w[4] for w in words if abs(w[2] - lower) <= 2.0)
+                cuts.append(_Seg((bottom + top) / 2, grid.xs[0], grid.xs[-1]))
+    if cuts:
+        grid.hs = grid.hs + cuts
+        grid.added_rows.extend((RECORDS, seg) for seg in cuts)
+        grid.ys = sorted(grid.ys + [seg.pos for seg in cuts], reverse=True)
+        grid.origins, grid.owner = {}, {}
+        _cells(grid, grid.hs, grid.vs)
 
 
 def _place(index: int, grids: list[_Grid], chars: list[_Char], late: bool = False) -> _PageRead:
@@ -1343,7 +1412,9 @@ def _furniture(pages: list[_PageRead]) -> set[tuple[int, int]]:
                         if any(abs(line.box[3] - top) <= SNAP for top in tops.get(at[0], ()))}
 
 
-def _heading_level(line: _Line, median: float) -> int:
+def _heading_level(line: _Line, median: float, ranks: list[float] = ()) -> int:
+    """A numbered heading's level is its number's depth; a heading found by its size is ranked by that size among the
+    document's (`ranks`, largest first: level 1). 0 for a line that is no heading."""
     text = line.text
     if _LEADERS.search(text):
         return 0                       # a table-of-contents line
@@ -1351,7 +1422,8 @@ def _heading_level(line: _Line, median: float) -> int:
     if m:
         return min(6, m.group(1).count(".") + 1)
     if median and line.size >= median * 1.15 and len(text) < 120:
-        return 2
+        size = round(line.size * 2) / 2
+        return min(6, ranks.index(size) + 1) if size in ranks else 2
     return 0
 
 
@@ -1389,13 +1461,18 @@ def _table_of(grid: _Grid, runs: dict) -> tuple[Table, list[float]]:
 
 def _added_edges(grid: _Grid, origin: tuple) -> dict:
     """The edges of the cell at `origin` that the text rules put a border at:
-    {"left" | "right": rule}. A border counts for the cell when it lies on
-    the edge and runs along most of its height."""
+    {"left" | "right" | "top" | "bottom": rule}. A border counts for the cell
+    when it lies on the edge and runs along most of its side."""
     top, bottom = grid.ys[origin[0]], grid.ys[origin[0] + grid.origins[origin][0]]
+    left, right = grid.xs[origin[1]], grid.xs[origin[1] + grid.origins[origin][1]]
     out = {}
-    for side, x in (("left", grid.xs[origin[1]]), ("right", grid.xs[origin[1] + grid.origins[origin][1]])):
+    for side, x in (("left", left), ("right", right)):
         for rule, seg in grid.added:
             if abs(seg.pos - x) <= SNAP and min(seg.hi, top) - max(seg.lo, bottom) > (top - bottom) / 2:
+                out.setdefault(side, rule)
+    for side, y in (("top", top), ("bottom", bottom)):
+        for rule, seg in grid.added_rows:
+            if abs(seg.pos - y) <= SNAP and min(seg.hi, right) - max(seg.lo, left) > (right - left) / 2:
                 out.setdefault(side, rule)
     return out
 
@@ -1449,12 +1526,17 @@ def _unruled(page: _PageRead, lines: list[tuple[int, _Line]]) -> list[dict]:
 
 def _assemble(pages: list[_PageRead]):
     furniture = _furniture(pages)
-    sizes = [l.size for p in pages for l in p.lines if l.size]
-    median = sorted(sizes)[len(sizes) // 2] if sizes else 0.0
+    # The body's size: the size most of the text outside tables is set in, each line counted by its characters, so a
+    # figure's many short labels do not outweigh the paragraphs.
+    sizes = sorted(size for p in pages for l in p.lines if l.size for size in [l.size] * len(l.text))
+    median = sizes[len(sizes) // 2] if sizes else 0.0
+    ranks = sorted({round(l.size * 2) / 2 for p in pages for l in p.lines
+                    if l.size and _heading_level(l, median) and not _NUMBERED.match(l.text)}, reverse=True)
     blocks: list = []
     artefacts: list[Run] = []
     regions: list[dict] = []
     last_table: tuple[Table, list[float]] | None = None
+    heading: tuple[Heading, _Line] | None = None      # the last heading, and its last line
     for page in pages:
         for line in page.furniture:
             artefacts.extend(Run(r.text, ARTEFACT, page.index, r.bbox) for r in line.runs)
@@ -1470,6 +1552,7 @@ def _assemble(pages: list[_PageRead]):
             items.append((-grid.ys[0], "table", (grid, runs)))
         regions.extend(_unruled(page, body))
         items.sort(key=lambda it: it[0])
+        items = _reading_order(items)
         first = True
         paragraph: list[_Line] = []
 
@@ -1485,10 +1568,15 @@ def _assemble(pages: list[_PageRead]):
 
         for _, kind, item in items:
             if kind == "line":
-                level = _heading_level(item, median)
+                level = _heading_level(item, median, ranks)
                 if level:
                     flush()
-                    blocks.append(Heading(level, item.runs))
+                    if (heading and blocks and blocks[-1] is heading[0] and heading[0].level == level
+                            and _heading_goes_on(heading[1], item)):
+                        heading[0].runs.extend([Run(" "), *item.runs])
+                    else:
+                        blocks.append(Heading(level, item.runs))
+                    heading = (blocks[-1], item)
                     last_table = None
                     first = False
                     continue
@@ -1527,6 +1615,34 @@ def _assemble(pages: list[_PageRead]):
     return blocks, artefacts, regions
 
 
+def _reading_order(items: list) -> list:
+    """A page's lines and tables, sorted by height, put in reading order: on a page set in two columns (the page
+    reader's _gutter, over the lines' text) the left column's before the right's. A line or a table across the gutter
+    (a title, a table as wide as the page) ends the columns above it, which are read first.
+    shortcut: two columns at most, as the page reader's reading_rows; upgrade with it."""
+    rows = [sorted((Word("", Box(a / PT_PER_MM, 0, b / PT_PER_MM, 0), "", line.size, False) for a, b in line.chunks),
+                   key=lambda w: w.box.x0) for _, kind, line in items if kind == "line" and line.chunks]
+    gutter = _gutter(rows)
+    if gutter is None:
+        return items
+    gutter *= PT_PER_MM
+    out: list = []
+    left: list = []
+    right: list = []
+    for item in items:
+        _, kind, thing = item
+        spans = thing.chunks if kind == "line" else [(thing[0].xs[0], thing[0].xs[-1])]
+        if any(a < gutter < b for a, b in spans) or (any(b <= gutter for a, b in spans)
+                                                      and any(a >= gutter for a, b in spans)):
+            out += left + right + [item]
+            left, right = [], []
+        elif spans and spans[0][0] >= gutter:
+            right.append(item)
+        else:
+            left.append(item)
+    return out + left + right
+
+
 def _join_row(row: list[Cell], rest: list[Cell]) -> None:
     """Append the cells of a row's second half (after a page break) to its
     first half, column by column."""
@@ -1547,6 +1663,13 @@ def _join_row(row: list[Cell], rest: list[Cell]) -> None:
         if host.runs:
             host.runs.append(Run(" "))
         host.runs.extend(cell.runs)
+
+
+def _heading_goes_on(previous: _Line, line: _Line) -> bool:
+    """Whether heading `line` goes on with the heading line `previous`: a heading too long for one line, set on the
+    next line down (no more than a line's height below it), its size unchanged."""
+    return (line.page == previous.page and abs(line.size - previous.size) <= 0.05 * previous.size
+            and 0 <= previous.box[1] - line.box[3] <= previous.size)
 
 
 def _continues(previous: _Line, line: _Line) -> bool:

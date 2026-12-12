@@ -34,7 +34,7 @@ from ..docmodel.page_breaks import join_page_split_rows, return_runs_to_their_pa
 from ..docmodel.hyphens import LINE_HYPHEN, resolve_line_hyphens
 from ..pdf.pdfium import holding_pdfium_lock
 from ..pdf.separators import Separators
-from ..pdf.symbols import pdfium_font, symbol_char
+from ..pdf.symbols import pdfium_font, symbol_char, utf16_chars
 from ..docmodel.render import render_markdown
 from .convert import ConversionError
 
@@ -224,6 +224,43 @@ class _Tree:
                         return True
                     stack.append(kid)
         return False
+
+
+def actual_texts(path: Path) -> list[tuple[int | None, str]]:
+    """(page, text) of every outermost ActualText span of the structure
+    tree, the root's and the ParentTree's alike: the text a drawn word
+    carries, for character accounting to count (the page has none)."""
+    try:
+        tree = _Tree(Path(path))
+    except Exception:
+        return []
+    try:
+        if tree.root is None:
+            return []
+        elements, seen = [], set()
+        stack = [(tree.root, None)] + [(el, None) for el in tree.parent_tree_elements()]
+        while stack:
+            node, page = stack.pop()
+            node = _resolve(node)
+            if not isinstance(node, dict) or "S" not in node or id(node) in seen:
+                continue
+            seen.add(id(node))
+            page = tree.page_of(node, page)
+            elements.append((node, page))
+            stack.extend((kid, page) for kid in tree.kids(node))
+
+        def nested(node) -> bool:
+            parent, hops = _resolve(node.get("P")), 0
+            while isinstance(parent, dict) and hops < 64:
+                if "ActualText" in parent:
+                    return True
+                parent, hops = _resolve(parent.get("P")), hops + 1
+            return False
+
+        return [(page, _string(_resolve(node["ActualText"]))) for node, page in elements
+                if "ActualText" in node and not nested(node)]
+    finally:
+        tree.close()
 
 
 class _PageText:
@@ -418,15 +455,16 @@ def _page_content(pdf, index: int) -> _PageContent:
     try:
         count = raw.FPDFText_CountChars(textpage.raw)
         codes = [raw.FPDFText_GetUnicode(textpage.raw, i) for i in range(count)]
+        text = utf16_chars(codes)
         generated = [raw.FPDFText_IsGenerated(textpage.raw, i) == 1 for i in range(count)]
         silent = Separators(page, textpage, codes, generated, red=red, green=green,
                             cell_at=_drawn_cells(page)).silent
         for i, cp in enumerate(codes):
-            if i in silent:
+            if i in silent or not text[i]:        # not text[i]: a character's second half (utf16_chars)
                 continue
             obj = raw.FPDFText_GetTextObject(textpage.raw, i)
             mcid = raw.FPDFPageObj_GetMarkedContentID(obj) if obj else -1
-            ch = " " if cp in (0x0D, 0x0A, 0xFFFE) else LINE_HYPHEN if cp == 0x02 else chr(cp)
+            ch = " " if cp in (0x0D, 0x0A, 0xFFFE) else LINE_HYPHEN if cp == 0x02 else text[i]
             if 0xF000 <= cp <= 0xF0FF:              # an icon in a symbol font
                 ch = symbol_char(cp, pdfium_font(textpage, i))
             if mcid < 0:

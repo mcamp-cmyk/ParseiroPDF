@@ -295,6 +295,94 @@ def baseline_rows(words: list[Word]) -> list[list[Word]]:
     return rows
 
 
+def reading_rows(words: list[Word]) -> list[list[Word]]:
+    """The words' lines in reading order: baseline_rows, but on a page set in two columns (_gutter) the lines of the
+    left column come before those of the right. A line over the gutter (a title, a caption across the page) ends the
+    columns above it, which are read first.
+    shortcut: two columns at most, a third stays mixed with its neighbour; upgrade when three-column pages matter."""
+    rows = baseline_rows(words)
+    gutter = _gutter(rows)
+    if gutter is None:
+        return rows
+    out: list[list[Word]] = []
+    left: list[list[Word]] = []
+    right: list[list[Word]] = []
+    for row in rows:
+        lhs = [w for w in row if w.box.x1 <= gutter]
+        rhs = [w for w in row if w.box.x0 >= gutter]
+        if any(a < gutter < b for a, b in _spans(row)):
+            out += left + right + [row]
+            left, right = [], []
+        else:
+            left += [lhs] if lhs else []
+            right += [rhs] if rhs else []
+    return out + left + right
+
+
+GUTTER_STEP = 0.5       # mm: the resolution a gutter is looked for at
+GUTTER_FILL = 0.5       # a column's lines span half its width at least (labels with their values far apart do not)
+GUTTER_LINE_EMS = 4     # stretches of text shorter than this many ems (a figure's tick labels, a number) are not measured
+
+
+def _gutter(rows: list[list[Word]]) -> float | None:
+    """Where a page set in two columns has its gutter, or None: the middle of the widest band, in the middle 40% of
+    the text's width, that the fewest lines cross; an em wide at least, with three lines at least on each side that
+    do not cross it, and those lines filling their column (GUTTER_FILL). A line is measured by its longest stretch
+    (_spans): a column's line of text runs on across it, where a table printed as text breaks into cells. Lines with
+    no stretch of GUTTER_LINE_EMS are left out: a figure's labels say nothing of how full its column is."""
+    words = [w for row in rows for w in row]
+    if len(rows) < 6:
+        return None
+    x0, x1 = min(w.box.x0 for w in words), max(w.box.x1 for w in words)
+    lo = x0 + 0.3 * (x1 - x0)
+    bins = int(0.4 * (x1 - x0) / GUTTER_STEP)
+    if bins < 2:
+        return None
+    crossing = [0] * bins
+    for row in rows:
+        covered = set()
+        for a, b in _spans(row):
+            first = max(0, math.ceil((a - lo) / GUTTER_STEP))
+            last = min(bins - 1, math.floor((b - lo) / GUTTER_STEP))
+            covered.update(range(first, last + 1))
+        for b in covered:
+            crossing[b] += 1
+    fewest = min(crossing)
+    start, width, run = 0, 0, 0      # the widest run of bins the fewest lines cross
+    for b, count in enumerate(crossing):
+        run = run + 1 if count == fewest else 0
+        if run > width:
+            start, width = b - run + 1, run
+    em = sorted(w.size for w in words)[len(words) // 2] / PT_PER_MM
+    if width * GUTTER_STEP < em:
+        return None
+    gutter = lo + (start + width / 2) * GUTTER_STEP
+    sides: tuple[list[float], list[float]] = ([], [])
+    for row in rows:
+        if any(a < gutter < b for a, b in _spans(row)):
+            continue
+        for side, part in zip(sides, ([w for w in row if w.box.x1 <= gutter], [w for w in row if w.box.x0 >= gutter])):
+            stretch = max((b - a for a, b in _spans(part)), default=0.0)
+            if stretch >= GUTTER_LINE_EMS * em:
+                side.append(stretch)
+    for side, room in zip(sides, (gutter - x0, x1 - gutter)):
+        if len(side) < 3 or sorted(side)[len(side) // 2] < GUTTER_FILL * room:
+            return None
+    return gutter
+
+
+def _spans(row: list[Word]) -> list[tuple[float, float]]:
+    """The stretches of a line's text, left to right: its words joined across every gap narrower than an em, so a
+    title's word spaces are no gutter."""
+    spans: list[list[float]] = []
+    for w in row:
+        if spans and w.box.x0 - spans[-1][1] < w.size / PT_PER_MM:
+            spans[-1][1] = max(spans[-1][1], w.box.x1)
+        else:
+            spans.append([w.box.x0, w.box.x1])
+    return [(a, b) for a, b in spans]
+
+
 def _segments(words: list[Word]) -> list[Segment]:
     """Group words by baseline, then split each row at gaps wider than a
     word space could be."""

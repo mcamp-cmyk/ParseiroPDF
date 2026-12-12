@@ -765,3 +765,17 @@ def test_a_row_with_text_before_its_node_is_not_moved(tmp_path):
     """A row that has text in an earlier cell is no indent."""
     rows = _tree()[:3] + [["Flag", "Banner (1)"]]
     assert _tree_rows(tmp_path, rows)[3] == ["Flag", "Banner (1)"]
+
+
+def test_actual_texts_lists_each_drawn_word_with_its_page(tmp_path):
+    from parseiropdf.ingestion.tagged_pdf import actual_texts
+
+    path = _write(tmp_path, [[["Plain", Run("ShelfLevelTotal", drawn=True)]]])
+    assert actual_texts(path) == [(0, "ShelfLevelTotal")]
+
+
+def test_actual_texts_of_a_pdf_with_none_is_empty(tmp_path):
+    from parseiropdf.ingestion.tagged_pdf import actual_texts
+
+    assert actual_texts(_write(tmp_path, [[["Plain", "text"]]])) == []
+    assert actual_texts(_write(tmp_path, [[["Plain", "text"]]], tagged=False)) == []

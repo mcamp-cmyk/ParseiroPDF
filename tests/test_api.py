@@ -169,10 +169,73 @@ def test_tables_mode_markdown_marks_pages_and_writes_cell_tables(tmp_path):
     assert lines.index("<!-- page 1 -->") < lines.index("|Rank|Name|Score|") < lines.index("<!-- page 2 -->")
 
 
-def test_auto_reads_a_tagged_pdf_as_a_document_and_a_report_page_by_page(tmp_path):
+def test_auto_reads_a_tagged_pdf_as_a_document_and_a_report_with_a_converter(tmp_path):
+    pytest.importorskip("pdf_inspector")
     assert parse(tagged(tmp_path))["mode"] == "document"
+    assert parse(report(tmp_path))["mode"] == "convert"
+    assert convert(report(tmp_path)) == convert(report(tmp_path), mode="convert")
+
+
+def test_auto_reads_a_report_page_by_page_when_pages_or_bands_are_asked_for(tmp_path):
+    # The converters cannot choose pages or bands: the page reader can.
+    assert parse(report(tmp_path), pages="2")["mode"] == "tables"
+    assert parse(report(tmp_path), header_mm=10)["mode"] == "tables"
+
+
+def test_auto_reads_a_report_page_by_page_when_no_converter_can(tmp_path, monkeypatch):
+    import parseiropdf.api as api
+
+    def fails(path):
+        raise ConversionError(f"{path.name}: no converter")
+    monkeypatch.setattr(api, "to_markdown", fails)
     assert parse(report(tmp_path))["mode"] == "tables"
-    assert convert(report(tmp_path)) == convert(report(tmp_path), mode="tables")
+
+
+def _lines(result) -> list[str]:
+    return [b["text"] for page in result["pages"] for b in page["blocks"] if b["type"] == "paragraph"]
+
+
+def test_the_page_reader_reads_two_columns_one_after_the_other(tmp_path):
+    pdf = PdfSpec()
+    page = pdf.page()
+    page.text(60, 30, "A Study of Paired Columns", size=14)
+    for i in range(12):
+        page.text(20, 50 + i * 5, f"left text {i:02d} runs on to the edge")
+        page.text(110, 50 + i * 5, f"right text {i:02d} runs on to the edge")
+    page.text(100, 280, "7")
+    lines = _lines(parse(_write(tmp_path, pdf.build()), mode="tables"))
+    assert lines == (["A Study of Paired Columns"] + [f"left text {i:02d} runs on to the edge" for i in range(12)]
+                     + [f"right text {i:02d} runs on to the edge" for i in range(12)] + ["7"])
+
+
+def test_a_table_printed_as_text_leaves_no_gutter_between_its_columns():
+    """A page in one column: a table printed as aligned text, its columns parted by a wide channel no row crosses,
+    and a paragraph across the page. The table's halves are cells, not lines of text filling two columns: each row is
+    read whole."""
+    from parseiropdf.pdf.document import Box, Word, baseline_rows, reading_rows
+
+    def word(text, x0, top, width):
+        return Word(text, Box(x0, top, x0 + width, top + 3.5), "Helvetica", 10.0, False)
+
+    words = []
+    for i in range(8):
+        top = 20 + 5 * i
+        words += [word(f"Region{i}", 20, top, 18)] + [word(f"{i}.{k}%", x, top, 8) for k, x in
+                                                       enumerate((45, 65, 85, 120, 140, 160))]
+    for i in range(5):
+        words += [word(f"w{i}{k}", 20 + 13.5 * k, 70 + 5 * i, 12) for k in range(11)]
+    assert reading_rows(words) == baseline_rows(words)
+
+
+def test_short_labels_with_their_values_far_right_stay_on_their_lines(tmp_path):
+    pdf = PdfSpec()
+    page = pdf.page()
+    for i, (label, value) in enumerate([("Size", "a large frame of pine"), ("Colour", "a pale blue wash"),
+                                        ("Weight", "four kilos when dry"), ("Finish", "oiled on every face")]):
+        page.text(20, 50 + i * 5, label)
+        page.text(110, 50 + i * 5, value)
+    lines = _lines(parse(_write(tmp_path, pdf.build()), mode="tables"))
+    assert "Size a large frame of pine" in lines and "Finish oiled on every face" in lines
 
 
 def test_a_page_with_no_separator_lines_is_read_between_the_usual_places(tmp_path):
@@ -270,4 +333,11 @@ def test_bad_arguments_and_unreadable_files(tmp_path):
         convert(tmp_path / "missing.pdf")
     with pytest.raises(ConversionError, match="not a readable PDF"):
         convert(_write(tmp_path, b"not a pdf at all", "bad.pdf"), mode="tables")
-    assert parseiropdf.__version__ == "0.1.0"
+    assert parseiropdf.__version__ == "0.2.0"
+
+
+def test_a_pdf_with_another_name_is_still_read_page_by_page(tmp_path):
+    path = report(tmp_path)
+    renamed = path.with_suffix(".bin")
+    path.rename(renamed)
+    assert parse(renamed, mode="tables")["reader"] == "tables"

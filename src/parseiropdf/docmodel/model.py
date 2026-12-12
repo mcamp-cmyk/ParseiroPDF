@@ -79,10 +79,11 @@ class Cell:
     # the cell above (row_span > 1).
     continued: bool = False
     # Edges of the cell that no border is drawn at, which the ruled-grid
-    # reader put there from where the text stands: {"left" | "right": the
-    # rule, "interrupted" or "invisible"}. Empty for a cell all of whose
-    # edges are drawn, whatever any other reader makes of them
-    # (ingestion/ruled_pdf.py: _find_interrupted_borders, _find_invisible_borders).
+    # reader put there from where the text stands: {"left" | "right" | "top" |
+    # "bottom": the rule, "interrupted", "invisible" or "records"}. Empty for a
+    # cell all of whose edges are drawn, whatever any other reader makes of them
+    # (ingestion/ruled_pdf.py: _find_interrupted_borders, _find_invisible_borders,
+    # _find_unruled_rows).
     added_borders: dict = field(default_factory=dict)
 
     def text(self, include_deleted: bool = False) -> str:

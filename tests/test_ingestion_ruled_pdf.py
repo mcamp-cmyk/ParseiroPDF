@@ -998,7 +998,13 @@ def test_a_border_more_than_min_gap_off_its_cluster_s_line_is_not_snapped_onto_i
 
 
 def _drawn(tmp_path, ops: list[str]):
-    """A page drawn from raw content operators (rectangles and Helvetica text)."""
+    """The text of each cell, per row, of each table of a page drawn from raw content operators (rectangles and
+    Helvetica text)."""
+    return [[[c.text() for c in row] for row in t.rows] for t in _drawn_doc(tmp_path, ops).tables()]
+
+
+def _drawn_doc(tmp_path, ops: list[str]):
+    """The ruled reading of a page drawn from raw content operators."""
     from tests.tagged_pdfgen import write_pdf
 
     stream = "\n".join(ops).encode("latin-1")
@@ -1009,7 +1015,7 @@ def _drawn(tmp_path, ops: list[str]):
             5: b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"}
     path = tmp_path / "drawn.pdf"
     path.write_bytes(write_pdf(objs, header=b"%PDF-1.7\n"))
-    return [[[c.text() for c in row] for row in t.rows] for t in read_ruled_pdf(path).tables()]
+    return read_ruled_pdf(path)
 
 
 def _rect(x0, y0, x1, y1, grey=0.0):
@@ -1035,12 +1041,14 @@ def _three_column_borders(top, bottom, xs=(50, 170, 290, 410)):
 def test_a_dark_cell_among_white_ones_does_not_part_a_table_without_inner_borders(tmp_path):
     """A dark status cell in the uppermost row of a table
     that draws no row borders is the cell's content; its edge closes no
-    row across the table."""
+    row across the table. The records it sets one per line are parted by the
+    records rule, not by that edge."""
     ops = _three_column_borders(700, 628) + [_rect(170.25, 682, 289.75, 699.75, 0.3)]
     for k, (a, b, c) in enumerate((("A1", "LATE", "Alpha"), ("A2", "ok", "Beta"), ("A3", "ok", "Gamma"))):
         y = 700 - 18 * k - 13
         ops += [_txt(53, y, a), _txt(173, y, b), _txt(293, y, c)]
-    assert len(_drawn(tmp_path, ops)[0]) == 1
+    [first, *_] = _drawn_doc(tmp_path, ops).tables()[0].rows
+    assert [(c.text(), c.added_borders) for c in first] == [(t, {"bottom": "records"}) for t in ("A1", "LATE", "Alpha")]
 
 
 def test_a_paragraph_s_shading_flush_with_its_cell_parts_nothing(tmp_path):
@@ -1507,3 +1515,155 @@ def test_the_record_of_an_added_border_is_in_the_model_file(tmp_path):
     assert again.tables()[0].rows[1][1].added_borders == {"right": "invisible"}
     assert "added_borders" not in Cell([]).to_json()
     assert "added_borders" not in doc.to_json()["blocks"][0]["rows"][1][0]
+
+
+# -- a table that draws its column lines and no line between its records ------------------------------------------
+
+_RECORDS = [["Alder", "12", "3.5"], ["Birch", "", "2.25"], ["Cedar", "31", "8.0"], ["Dogwood", "4", "1.75"]]
+
+
+def _unruled_body(records):
+    """Body rows whose cells leave out their top and bottom borders: the table's column lines run down the body with
+    no line between records."""
+    last = len(records) - 1
+    return [[{"text": t, "open": ("top", "bottom") if i < last else ("top",)} for t in row]
+            for i, row in enumerate(records)]
+
+
+def test_records_with_no_line_between_them_are_rows_of_their_own(tmp_path):
+    _, doc = _read(tmp_path, [[[["Tree", "Count", "Height"]] + _unruled_body(_RECORDS)]])
+    assert _rows(render_markdown(doc)) == ["|Tree|Count|Height|"] + [f"|{'|'.join(r)}|" for r in _RECORDS]
+
+
+def test_a_border_put_between_records_is_recorded_on_their_cells(tmp_path):
+    rows = _added(tmp_path, [[[["Tree", "Count", "Height"]] + _unruled_body(_RECORDS)]])
+    assert rows[1][0] == ("Alder", {"bottom": "records"})
+    assert rows[2][0] == ("Birch", {"top": "records", "bottom": "records"})
+    assert rows[4][0] == ("Dogwood", {"top": "records"})
+    assert rows[0][0] == ("Tree", {})
+
+
+def test_a_value_wrapped_onto_a_second_line_stays_in_its_record(tmp_path):
+    records = [["Alder", "12", "3.5"], ["Birch", "7", "2.25"], [Run("Cedar\nred"), "31", "8.0"], ["Dogwood", "4", "1.75"]]
+    _, doc = _read(tmp_path, [[[["Tree", "Count", "Height"]] + _unruled_body(records)]])
+    assert [[c.text() for c in row] for row in doc.tables()[0].rows][3] == ["Cedar red", "31", "8.0"]
+
+
+def test_two_lists_set_side_by_side_stay_one_row(tmp_path):
+    # Two cells of lines, one item per line, read the same as two columns of records: left whole.
+    lists = _unruled_body([["Kettle", "Spoon"], ["Teapot", "Ladle"], ["Jug", "Whisk"]])
+    _, doc = _read(tmp_path, [[[["Pots", "Tools"]] + lists]])
+    assert [[c.text() for c in row] for row in doc.tables()[0].rows] == [["Pots", "Tools"],
+                                                                         ["Kettle Teapot Jug", "Spoon Ladle Whisk"]]
+
+
+def test_cells_whose_text_wraps_onto_the_same_lines_stay_one_row(tmp_path):
+    # Two cells wrap their text over two lines; the third holds one: wrapped text leaves its neighbours on one line.
+    notes = "boils water quickly and keeps its heat for an hour"
+    remarks = "ships with a spare lid and two extra filters in the box"
+    row = ["Kettle", Run(notes, wrap_at=len("boils water quickly and keeps ")),
+           Run(remarks, wrap_at=len("ships with a spare lid and two "))]
+    _, doc = _read(tmp_path, [[[["Item", "Notes", "Remarks"], row]]], widths=[60, 140, 140])
+    assert len(doc.tables()[0].rows) == 2
+    assert doc.tables()[0].rows[1][1].text() == notes
+
+
+def test_a_page_set_in_two_columns_is_read_column_by_column(tmp_path):
+    """A page set in two columns with a ruled table at the head of its left column: the title across both columns,
+    then the left column (its table, then its lines), then the right column, as the page reader reads such a page."""
+    import re
+
+    ops = [_txt(150, 790, "Paired Columns and a Table")]
+    ops += _three_column_borders(770, 734, (50, 130, 210)) + [_hl(50, 210, 752)]
+    ops += [_txt(53, 757, "Key"), _txt(133, 757, "Value"), _txt(53, 739, "k1"), _txt(133, 739, "v1")]
+    for i in range(12):
+        ops += [_txt(50, 715 - 14 * i, f"left text {i:02d} runs on to the edge"),
+                _txt(315, 775 - 14 * i, f"right text {i:02d} runs on to the edge")]
+    blocks = _drawn_doc(tmp_path, ops).blocks
+    flat = " ".join("TABLE" if hasattr(b, "rows") else b.text() for b in blocks)
+    assert re.findall(r"Paired|TABLE|(?:left|right) text \d\d", flat) == (
+        ["Paired", "TABLE"] + [f"left text {i:02d}" for i in range(12)] + [f"right text {i:02d}" for i in range(12)])
+
+
+def test_a_column_holding_a_figure_s_short_labels_is_still_a_column(tmp_path):
+    """The right column holds a few lines of text and a figure whose tick labels, each a line of its own, outnumber
+    them: the labels are no measure of how full the column's lines are, and the page is still read column by
+    column."""
+    import re
+
+    ops = [_txt(150, 790, "Paired Columns and a Table")]
+    ops += _three_column_borders(770, 734, (50, 130, 210)) + [_hl(50, 210, 752)]
+    ops += [_txt(53, 757, "Key"), _txt(133, 757, "Value"), _txt(53, 739, "k1"), _txt(133, 739, "v1")]
+    for i in range(12):
+        ops.append(_txt(50, 715 - 14 * i, f"left text {i:02d} runs on to the edge"))
+    for i in range(6):
+        ops.append(_txt(315, 775 - 14 * i, f"right text {i:02d} runs on to the edge"))
+    for i in range(14):
+        ops.append(_txt(320, 680 - 9 * i, str(2 * (14 - i))))
+    blocks = _drawn_doc(tmp_path, ops).blocks
+    flat = " ".join("TABLE" if hasattr(b, "rows") else b.text() for b in blocks)
+    assert re.findall(r"Paired|TABLE|(?:left|right) text \d\d", flat) == (
+        ["Paired", "TABLE"] + [f"left text {i:02d}" for i in range(12)] + [f"right text {i:02d}" for i in range(6)])
+
+
+def test_text_scaled_by_its_text_matrix_has_its_drawn_size(tmp_path):
+    """A PDF that sets every font at size 1 and scales its text with the text matrix (as some typesetters do): the
+    heading drawn at 14 points over a body drawn at 10 is still a heading, as it is when the font size says so."""
+    from parseiropdf.docmodel.model import Heading
+
+    def scaled(size, x, y, s):
+        return f"0 0 0 rg BT /F1 1 Tf {size} 0 0 {size} {x} {y} Tm ({s}) Tj ET"
+
+    ops = [scaled(14, 50, 790, "Where Things Stand Today")]
+    ops += [scaled(10, 50, 770 - 13 * i, f"body line {i} of the paragraph that follows the heading") for i in range(6)]
+    ops += _three_column_borders(680, 644) + [_hl(50, 410, 662)]
+    ops += [scaled(10, 53, 667, "Key"), scaled(10, 173, 667, "Value"), scaled(10, 53, 649, "k1"), scaled(10, 173, 649, "v1")]
+    headings = [b.text() for b in _drawn_doc(tmp_path, ops).blocks if isinstance(b, Heading)]
+    assert headings == ["Where Things Stand Today"]
+
+
+def test_a_figure_s_many_small_labels_do_not_set_the_body_size(tmp_path):
+    """A page whose figure sets many short labels in small type, outnumbering the body's lines: the body is the size
+    most of the text is set in, so its lines stay a paragraph, and only the larger line over them is a heading."""
+    from parseiropdf.docmodel.model import Heading
+
+    def at(size, x, y, s):
+        return f"0 0 0 rg BT /F1 {size} Tf {x} {y} Td ({s}) Tj ET"
+
+    ops = [at(12, 50, 790, "Plans for the Coming Year")]
+    ops += [at(10, 50, 770 - 13 * i, f"body line {i} says what the plans are and why they matter") for i in range(5)]
+    ops += [at(7, 300, 600 - 9 * i, str(10 * i)) for i in range(24)]       # a chart's axis, a label a line
+    ops += _three_column_borders(680, 644) + [_hl(50, 410, 662)]
+    ops += [at(10, 53, 667, "Key"), at(10, 173, 667, "Value"), at(10, 53, 649, "k1"), at(10, 173, 649, "v1")]
+    headings = [b.text() for b in _drawn_doc(tmp_path, ops).blocks if isinstance(b, Heading)]
+    assert headings == ["Plans for the Coming Year"]
+
+
+def test_a_heading_set_on_two_lines_is_one_heading(tmp_path):
+    """A large heading too long for one line goes on over a second: one heading, not two."""
+    from parseiropdf.docmodel.model import Heading
+
+    def at(size, x, y, s):
+        return f"0 0 0 rg BT /F1 {size} Tf {x} {y} Td ({s}) Tj ET"
+
+    ops = [at(22, 50, 790, "Three ways the new service helps"), at(22, 50, 763, "the people who run it every day")]
+    ops += [at(11, 50, 735 - 14 * i, f"body line {i} tells how the service helps them") for i in range(4)]
+    ops += _three_column_borders(660, 624) + [_hl(50, 410, 642)]
+    ops += [at(11, 53, 647, "Key"), at(11, 173, 647, "Value"), at(11, 53, 629, "k1"), at(11, 173, 629, "v1")]
+    headings = [b.text() for b in _drawn_doc(tmp_path, ops).blocks if isinstance(b, Heading)]
+    assert headings == ["Three ways the new service helps the people who run it every day"]
+
+
+def test_headings_take_their_level_from_their_size(tmp_path):
+    """Headings found by their size are ranked by it: the largest is level 1, the next level 2."""
+    from parseiropdf.docmodel.model import Heading
+
+    def at(size, x, y, s):
+        return f"0 0 0 rg BT /F1 {size} Tf {x} {y} Td ({s}) Tj ET"
+
+    ops = [at(20, 50, 790, "Annual Review"), at(14, 50, 760, "What We Did")]
+    ops += [at(10, 50, 740 - 13 * i, f"body line {i} tells what was done over the year") for i in range(4)]
+    ops += _three_column_borders(660, 624) + [_hl(50, 410, 642)]
+    ops += [at(10, 53, 647, "Key"), at(10, 173, 647, "Value"), at(10, 53, 629, "k1"), at(10, 173, 629, "v1")]
+    headings = [(b.level, b.text()) for b in _drawn_doc(tmp_path, ops).blocks if isinstance(b, Heading)]
+    assert headings == [(1, "Annual Review"), (2, "What We Did")]
