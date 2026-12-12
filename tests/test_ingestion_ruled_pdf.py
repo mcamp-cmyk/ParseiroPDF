@@ -1604,3 +1604,66 @@ def test_a_column_holding_a_figure_s_short_labels_is_still_a_column(tmp_path):
     flat = " ".join("TABLE" if hasattr(b, "rows") else b.text() for b in blocks)
     assert re.findall(r"Paired|TABLE|(?:left|right) text \d\d", flat) == (
         ["Paired", "TABLE"] + [f"left text {i:02d}" for i in range(12)] + [f"right text {i:02d}" for i in range(6)])
+
+
+def test_text_scaled_by_its_text_matrix_has_its_drawn_size(tmp_path):
+    """A PDF that sets every font at size 1 and scales its text with the text matrix (as some typesetters do): the
+    heading drawn at 14 points over a body drawn at 10 is still a heading, as it is when the font size says so."""
+    from parseiropdf.docmodel.model import Heading
+
+    def scaled(size, x, y, s):
+        return f"0 0 0 rg BT /F1 1 Tf {size} 0 0 {size} {x} {y} Tm ({s}) Tj ET"
+
+    ops = [scaled(14, 50, 790, "Where Things Stand Today")]
+    ops += [scaled(10, 50, 770 - 13 * i, f"body line {i} of the paragraph that follows the heading") for i in range(6)]
+    ops += _three_column_borders(680, 644) + [_hl(50, 410, 662)]
+    ops += [scaled(10, 53, 667, "Key"), scaled(10, 173, 667, "Value"), scaled(10, 53, 649, "k1"), scaled(10, 173, 649, "v1")]
+    headings = [b.text() for b in _drawn_doc(tmp_path, ops).blocks if isinstance(b, Heading)]
+    assert headings == ["Where Things Stand Today"]
+
+
+def test_a_figure_s_many_small_labels_do_not_set_the_body_size(tmp_path):
+    """A page whose figure sets many short labels in small type, outnumbering the body's lines: the body is the size
+    most of the text is set in, so its lines stay a paragraph, and only the larger line over them is a heading."""
+    from parseiropdf.docmodel.model import Heading
+
+    def at(size, x, y, s):
+        return f"0 0 0 rg BT /F1 {size} Tf {x} {y} Td ({s}) Tj ET"
+
+    ops = [at(12, 50, 790, "Plans for the Coming Year")]
+    ops += [at(10, 50, 770 - 13 * i, f"body line {i} says what the plans are and why they matter") for i in range(5)]
+    ops += [at(7, 300, 600 - 9 * i, str(10 * i)) for i in range(24)]       # a chart's axis, a label a line
+    ops += _three_column_borders(680, 644) + [_hl(50, 410, 662)]
+    ops += [at(10, 53, 667, "Key"), at(10, 173, 667, "Value"), at(10, 53, 649, "k1"), at(10, 173, 649, "v1")]
+    headings = [b.text() for b in _drawn_doc(tmp_path, ops).blocks if isinstance(b, Heading)]
+    assert headings == ["Plans for the Coming Year"]
+
+
+def test_a_heading_set_on_two_lines_is_one_heading(tmp_path):
+    """A large heading too long for one line goes on over a second: one heading, not two."""
+    from parseiropdf.docmodel.model import Heading
+
+    def at(size, x, y, s):
+        return f"0 0 0 rg BT /F1 {size} Tf {x} {y} Td ({s}) Tj ET"
+
+    ops = [at(22, 50, 790, "Three ways the new service helps"), at(22, 50, 763, "the people who run it every day")]
+    ops += [at(11, 50, 735 - 14 * i, f"body line {i} tells how the service helps them") for i in range(4)]
+    ops += _three_column_borders(660, 624) + [_hl(50, 410, 642)]
+    ops += [at(11, 53, 647, "Key"), at(11, 173, 647, "Value"), at(11, 53, 629, "k1"), at(11, 173, 629, "v1")]
+    headings = [b.text() for b in _drawn_doc(tmp_path, ops).blocks if isinstance(b, Heading)]
+    assert headings == ["Three ways the new service helps the people who run it every day"]
+
+
+def test_headings_take_their_level_from_their_size(tmp_path):
+    """Headings found by their size are ranked by it: the largest is level 1, the next level 2."""
+    from parseiropdf.docmodel.model import Heading
+
+    def at(size, x, y, s):
+        return f"0 0 0 rg BT /F1 {size} Tf {x} {y} Td ({s}) Tj ET"
+
+    ops = [at(20, 50, 790, "Annual Review"), at(14, 50, 760, "What We Did")]
+    ops += [at(10, 50, 740 - 13 * i, f"body line {i} tells what was done over the year") for i in range(4)]
+    ops += _three_column_borders(660, 624) + [_hl(50, 410, 642)]
+    ops += [at(10, 53, 647, "Key"), at(10, 173, 647, "Value"), at(10, 53, 629, "k1"), at(10, 173, 629, "v1")]
+    headings = [(b.level, b.text()) for b in _drawn_doc(tmp_path, ops).blocks if isinstance(b, Heading)]
+    assert headings == [(1, "Annual Review"), (2, "What We Did")]

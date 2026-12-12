@@ -845,8 +845,7 @@ def _read_page(pdf, index: int, borders: list[float] = (), shading: bool = False
                 # Placed where the page draws it: text drawn as an image is
                 # not where its invisible characters are set.
                 box = drawn.drawn_box(i, (l.value, b.value, r.value, t.value))
-                target.append(_Char(i, ch, box, status, raw.FPDFText_GetFontSize(textpage.raw, i),
-                                   _italic(textpage, i)))
+                target.append(_Char(i, ch, box, status, _drawn_size(textpage, i), _italic(textpage, i)))
         finally:
             textpage.close()
     finally:
@@ -868,6 +867,16 @@ def _furniture_lines(index: int, chars: list[_Char]) -> list:
 
 _ITALIC_FACE = re.compile(r"Italic|Oblique", re.IGNORECASE)
 _FONT_ITALIC = 1 << 6           # the PDF font descriptor's Italic flag
+
+
+def _drawn_size(textpage, index: int) -> float:
+    """The size a character is drawn at, in points: its font size scaled by its text matrix. A typesetter may set
+    every font at size 1 and scale its glyphs by the matrix instead; PDFium's font size alone is 1 then."""
+    import pypdfium2.raw as raw
+
+    m = raw.FS_MATRIX()
+    scale = math.hypot(m.c, m.d) if raw.FPDFText_GetMatrix(textpage.raw, index, ctypes.byref(m)) else 1.0
+    return raw.FPDFText_GetFontSize(textpage.raw, index) * (scale or 1.0)
 
 
 def _italic(textpage, index: int) -> bool:
@@ -1403,7 +1412,9 @@ def _furniture(pages: list[_PageRead]) -> set[tuple[int, int]]:
                         if any(abs(line.box[3] - top) <= SNAP for top in tops.get(at[0], ()))}
 
 
-def _heading_level(line: _Line, median: float) -> int:
+def _heading_level(line: _Line, median: float, ranks: list[float] = ()) -> int:
+    """A numbered heading's level is its number's depth; a heading found by its size is ranked by that size among the
+    document's (`ranks`, largest first: level 1). 0 for a line that is no heading."""
     text = line.text
     if _LEADERS.search(text):
         return 0                       # a table-of-contents line
@@ -1411,7 +1422,8 @@ def _heading_level(line: _Line, median: float) -> int:
     if m:
         return min(6, m.group(1).count(".") + 1)
     if median and line.size >= median * 1.15 and len(text) < 120:
-        return 2
+        size = round(line.size * 2) / 2
+        return min(6, ranks.index(size) + 1) if size in ranks else 2
     return 0
 
 
@@ -1514,12 +1526,17 @@ def _unruled(page: _PageRead, lines: list[tuple[int, _Line]]) -> list[dict]:
 
 def _assemble(pages: list[_PageRead]):
     furniture = _furniture(pages)
-    sizes = [l.size for p in pages for l in p.lines if l.size]
-    median = sorted(sizes)[len(sizes) // 2] if sizes else 0.0
+    # The body's size: the size most of the text outside tables is set in, each line counted by its characters, so a
+    # figure's many short labels do not outweigh the paragraphs.
+    sizes = sorted(size for p in pages for l in p.lines if l.size for size in [l.size] * len(l.text))
+    median = sizes[len(sizes) // 2] if sizes else 0.0
+    ranks = sorted({round(l.size * 2) / 2 for p in pages for l in p.lines
+                    if l.size and _heading_level(l, median) and not _NUMBERED.match(l.text)}, reverse=True)
     blocks: list = []
     artefacts: list[Run] = []
     regions: list[dict] = []
     last_table: tuple[Table, list[float]] | None = None
+    heading: tuple[Heading, _Line] | None = None      # the last heading, and its last line
     for page in pages:
         for line in page.furniture:
             artefacts.extend(Run(r.text, ARTEFACT, page.index, r.bbox) for r in line.runs)
@@ -1551,10 +1568,15 @@ def _assemble(pages: list[_PageRead]):
 
         for _, kind, item in items:
             if kind == "line":
-                level = _heading_level(item, median)
+                level = _heading_level(item, median, ranks)
                 if level:
                     flush()
-                    blocks.append(Heading(level, item.runs))
+                    if (heading and blocks and blocks[-1] is heading[0] and heading[0].level == level
+                            and _heading_goes_on(heading[1], item)):
+                        heading[0].runs.extend([Run(" "), *item.runs])
+                    else:
+                        blocks.append(Heading(level, item.runs))
+                    heading = (blocks[-1], item)
                     last_table = None
                     first = False
                     continue
@@ -1641,6 +1663,13 @@ def _join_row(row: list[Cell], rest: list[Cell]) -> None:
         if host.runs:
             host.runs.append(Run(" "))
         host.runs.extend(cell.runs)
+
+
+def _heading_goes_on(previous: _Line, line: _Line) -> bool:
+    """Whether heading `line` goes on with the heading line `previous`: a heading too long for one line, set on the
+    next line down (no more than a line's height below it), its size unchanged."""
+    return (line.page == previous.page and abs(line.size - previous.size) <= 0.05 * previous.size
+            and 0 <= previous.box[1] - line.box[3] <= previous.size)
 
 
 def _continues(previous: _Line, line: _Line) -> bool:
