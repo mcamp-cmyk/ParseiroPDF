@@ -31,7 +31,7 @@ from .edition import edition_of, title_of
 from .ingestion.convert import ConversionError, content_hash, read_structured, read_text, starts_as_pdf, to_markdown
 from .pdf.bands import PageLayout
 from .pdf.body_table import LAYERS, read_body_tables
-from .pdf.document import Box, PdfDocument, PdfUnreadable, baseline_rows, read_pdf
+from .pdf.document import Box, PdfDocument, PdfUnreadable, read_pdf, reading_rows
 from .pdf.reading import Layer
 from .sections import split_sections
 from .verification import (SECOND_READERS, VERIFIED_READERS, closing_line, corrections_stage, read_flags,
@@ -330,19 +330,24 @@ def _table_block(table) -> dict:
 
 
 def _page_items(page, tables) -> list[tuple[float, int, dict, object]]:
-    """The page's blocks with where each starts: its tables, then its lines of text outside every table's cells."""
-    items: list[tuple[float, int, dict, object]] = []
+    """The page's blocks in reading order, each with its place in it: its lines of text outside every table's cells,
+    in reading order (reading_rows), and each table before the first of them that starts no higher than it.
+    shortcut: a table in the right column of a two-column page goes before the left column's next line; upgrade when
+    such pages hold tables."""
     covered: list[Box] = []
+    tops: list[tuple[float, object]] = []
     for table in tables:
         boxes = _table_boxes(table)
         covered += boxes
-        top = min((b.top for b in boxes), default=0.0)
-        items.append((top, 0, _table_block(table), table))
+        tops.append((min((b.top for b in boxes), default=0.0), table))
     words = [w for w in page.words if not any(_inside(w.box, box) for box in covered)]
-    for row in baseline_rows(words):
-        text = " ".join(w.text for w in row)
-        items.append((min(w.box.top for w in row), 1, {"type": "paragraph", "text": text}, None))
-    items.sort(key=lambda item: (item[0], item[1]))
+    rows = reading_rows(words)
+    items: list[tuple[float, int, dict, object]] = [
+        (float(k), 1, {"type": "paragraph", "text": " ".join(w.text for w in row)}, None) for k, row in enumerate(rows)]
+    for top, table in sorted(tops, key=lambda t: t[0]):
+        at = next((k for k, row in enumerate(rows) if min(w.box.top for w in row) >= top), len(rows))
+        items.append((at - 0.5, 0, _table_block(table), table))
+    items.sort(key=lambda item: (item[0], item[1]))      # stable: tables at one place stay top to bottom
     return items
 
 

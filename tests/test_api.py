@@ -191,6 +191,34 @@ def test_auto_reads_a_report_page_by_page_when_no_converter_can(tmp_path, monkey
     assert parse(report(tmp_path))["mode"] == "tables"
 
 
+def _lines(result) -> list[str]:
+    return [b["text"] for page in result["pages"] for b in page["blocks"] if b["type"] == "paragraph"]
+
+
+def test_the_page_reader_reads_two_columns_one_after_the_other(tmp_path):
+    pdf = PdfSpec()
+    page = pdf.page()
+    page.text(60, 30, "A Study of Paired Columns", size=14)
+    for i in range(12):
+        page.text(20, 50 + i * 5, f"left text {i:02d} runs on to the edge")
+        page.text(110, 50 + i * 5, f"right text {i:02d} runs on to the edge")
+    page.text(100, 280, "7")
+    lines = _lines(parse(_write(tmp_path, pdf.build()), mode="tables"))
+    assert lines == (["A Study of Paired Columns"] + [f"left text {i:02d} runs on to the edge" for i in range(12)]
+                     + [f"right text {i:02d} runs on to the edge" for i in range(12)] + ["7"])
+
+
+def test_short_labels_with_their_values_far_right_stay_on_their_lines(tmp_path):
+    pdf = PdfSpec()
+    page = pdf.page()
+    for i, (label, value) in enumerate([("Size", "a large frame of pine"), ("Colour", "a pale blue wash"),
+                                        ("Weight", "four kilos when dry"), ("Finish", "oiled on every face")]):
+        page.text(20, 50 + i * 5, label)
+        page.text(110, 50 + i * 5, value)
+    lines = _lines(parse(_write(tmp_path, pdf.build()), mode="tables"))
+    assert "Size a large frame of pine" in lines and "Finish oiled on every face" in lines
+
+
 def test_a_page_with_no_separator_lines_is_read_between_the_usual_places(tmp_path):
     result = parse(bare(tmp_path), mode="tables")
     [table] = blocks(result, "table")
