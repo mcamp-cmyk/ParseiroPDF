@@ -1,43 +1,109 @@
 # ParseiroPDF
 
-Read a PDF, a Word file, a workbook, an XML schema or a Markdown file as Markdown or JSON, with its tables read as
-tables, and say whether the reading can be trusted.
+ParseiroPDF turns documents into Markdown or JSON that keeps their structure. Headings stay headings, paragraphs stay
+paragraphs, and tables come out as tables, cell by cell, in reading order, page by page. It reads PDFs, Word files
+(`.docx`), Excel workbooks (`.xlsx`), XML schemas (`.xsd`) and Markdown files.
 
-ParseiroPDF reads the text layer of a PDF (and the lines the page draws) and gives back headings, paragraphs and
-tables, in reading order, page by page. It does not guess from pixels and it does not do OCR: a PDF with no text layer
-(a scan) is refused. Asked to, it checks its own reading (`--verify`): every character of the file accounted for, text
-placed with doubt flagged, and a second, independent reading compared row by row. Reviewed corrections can be applied
-to a reading (`--corrections`), and the flags they settle are recorded.
+```
+parseiropdf report.pdf -o report.md
+```
 
-Three readings are behind one call:
+It works from a PDF's text layer and the lines the page draws. It does not read pixels and does not do OCR, so a
+scanned PDF with no text layer is refused. It can also check its own reading. With `--verify` it accounts for every
+character in the file, flags text it placed with doubt, and compares its reading row by row with a second,
+independent one. With `--corrections` you can apply reviewed corrections to a reading, and the flags they settle are
+recorded.
 
-- **`document`**: the document reader. A PDF that tags its tables in its structure tree is read from the tree; an
-  untagged PDF that draws its table borders is read from the borders (a grid of cells, merged cells included); a Word
-  file (`.docx`) from its table grid. The result is headings, paragraphs and tables, with the cells where the file
+## How it reads a file
+
+There are three readers behind one call. `--mode` picks one; the default, `auto`, picks for you.
+
+- `document`, the document reader. A PDF that tags its tables in its structure tree is read from the tree. An
+  untagged PDF that draws its table borders is read from the borders, as a grid of cells, merged cells included. A
+  Word file is read from its table grid. The result is headings, paragraphs and tables, with the cells where the file
   puts them.
-- **`tables`**: the page reader. Each page gives its lines of text and the tables its body holds, found from where the
-  words stand and from the rules and boxes the page draws, whatever the file tags or leaves untagged.
-- **`convert`**: a converter. pdf-inspector reads a PDF (markitdown when it cannot, or when it leaves out a text layer,
-  such as an earlier OCR pass drawn invisibly over a scan's picture), markitdown any other file; the result is their
-  Markdown, read back into blocks for the JSON. They do not say where a page ends.
+- `tables`, the page reader (PDFs only). Each page gives its lines of text and the tables its body holds, found from
+  where the words stand and from the rules and boxes the page draws, whether the file tags them or not.
+- `convert`, a converter. pdf-inspector reads a PDF, and markitdown reads any other file. markitdown also takes a PDF
+  that pdf-inspector cannot read or whose text layer it leaves out, such as an earlier OCR pass drawn invisibly over a
+  scan's picture. The result is their Markdown, read back into blocks for the JSON. Converters do not say where a
+  page ends.
 
-`auto` (the default) uses the document reader when it can read the file, a converter when it cannot (a PDF whose
+`auto` uses the document reader when it can read the file. When it cannot, a converter reads it: a PDF whose
 structure tree has no tables and that draws no table borders goes to pdf-inspector, which keeps its headings and
-reads its columns in order), and the page reader when no converter can. A PDF with `--pages`, `--header-mm` or
-`--footer-mm`, which only the page reader honours, goes to the page reader before the converters.
+reads its columns in order. The page reader takes a file no converter can read. A PDF read with `--pages`,
+`--header-mm` or `--footer-mm`, which only the page reader honours, goes to the page reader before the converters.
 
 Besides PDFs and Word files, the document reader reads:
 
-- a workbook (`.xlsx`): each sheet with a value is a heading (its name) and a table; a formula gives its stored value (its
-  formula, `=B2*2`, when the file stores none), a date at midnight is written `2031-05-05`, the empty rows and columns
-  around the values are left out; a workbook gives no title;
+- a workbook (`.xlsx`): each sheet with a value becomes a heading (its name) and a table. A formula gives its stored
+  value, or its formula (`=B2*2`) when the file stores none. A date at midnight is written `2031-05-05`, and the empty
+  rows and columns around the values are left out. A workbook gives no title.
 - an XML schema (`.xsd`): its elements (`Element`, `Type`, `Min`, `Max`, `In`: the named type or group declaring
-  it) and its attributes (`Attribute`, `Type`, `Use`, `In`) as two tables;
-- a Markdown file (`.md`, UTF-8): its headings, paragraphs, list items and tables, a fenced block as one paragraph;
-  its Markdown output is the file as it is.
+  it) and its attributes (`Attribute`, `Type`, `Use`, `In`) as two tables.
+- a Markdown file (`.md`, UTF-8): its headings, paragraphs, list items and tables, a fenced block as one paragraph.
+  Its Markdown output is the file as it is.
 
 A file is a PDF when it starts as one, whatever its name says. A `.docx`, `.xlsx` or `.xsd` file that is not one is
 refused, never read as text.
+
+## How it compares
+
+These numbers come from three public benchmarks, run on 2026-12-12 on a shared 4-core machine:
+
+- [opendataloader-bench](https://github.com/opendataloader-project/opendataloader-bench) converts 200 single-page
+  PDFs to Markdown and scores reading order, tables and headings against hand-made Markdown (1.0 is perfect).
+- [olmOCR-bench](https://huggingface.co/datasets/allenai/olmOCR-bench) runs about 7,000 pass/fail checks on the
+  Markdown of 1,403 PDFs: text present or absent, reading order, table cells and formulas.
+- [py-pdf/benchmarks](https://github.com/py-pdf/benchmarks) (its text part) scores the plain text of 15 long PDFs,
+  2,042 pages in all. Markdown was stripped of its markup before scoring.
+
+| Tool | opendataloader-bench | olmOCR-bench | py-pdf text |
+|---|---:|---:|---:|
+| **ParseiroPDF `auto`** | 0.879 | 33.4% | 90.0% |
+| ParseiroPDF `--mode convert` | 0.876 | 33.1% | 88.0% |
+| pdf-inspector 0.2.7 | 0.876 | 31.2% | 88.0% |
+| pymupdf4llm 2.2 | 0.866 | 37.7% | 89.4% |
+| markitdown 0.1.10 | 0.589 | 29.3% | 67.4% |
+| pdfminer.six 20260107 | 0.583 | 28.1% | 89.7% |
+| pypdf 7.3.1 | 0.578 | 30.3% | 96.9% |
+| pdfplumber 0.11.11 | 0.562 | 20.0% | 74.9% |
+| pypdfium2 5.15.2 | | | 96.9% |
+| PyMuPDF 2.2 | | | 96.5% |
+| Docling, published | 0.882 | | |
+| Marker, published | 0.861 | 76.1% | |
+
+Docling and Marker were not run here; their rows are the benchmarks' published results. A blank cell means the tool
+was not run on that benchmark.
+
+### Where it does well
+
+- Of the tools run here, ParseiroPDF scores highest on opendataloader-bench. Its tables score 0.814 against
+  pymupdf4llm's 0.773 and markitdown's 0.273, and its headings 0.804 against pdf-inspector's 0.788. pypdf, pdfminer
+  and pdfplumber give plain text, so they score 0 on tables and headings.
+- Docling and Marker score in the same range, but they run trained models. In the benchmark's own runs on an Apple M4
+  they took about 0.76 s and 54 s per page. `auto` took about 0.014 s per page here. The machines differ, so read
+  these as orders of magnitude.
+- On the text of ordinary PDFs it scores 90.0% on py-pdf, ahead of every Markdown converter run here.
+- With `--verify` it says whether its reading of a file is verified, and why not. None of the other tools run here
+  checks its own output.
+- It needs no model downloads and no GPU.
+
+### Where it falls short
+
+- If you only need plain text, use pypdf, pypdfium2 or PyMuPDF. They score about 7 points higher on py-pdf.
+  pypdfium2 and PyMuPDF are also about 20 times faster, and pypdf about twice as fast.
+- Its reading order on multi-column pages lags. On olmOCR-bench's multi-column group `auto` passes 42.5% of the
+  checks, against 54.6% for pypdf and 66.7% for pymupdf4llm, which leads olmOCR-bench overall. A page of three
+  columns or more is read as two.
+- It has no OCR, so scanned pages are refused and formula checks score 0%. AI-based systems score 72% to 83% on
+  olmOCR-bench by their published results; use one of them for scans.
+- It is heavier to install than pypdf. pdf-inspector is compiled, and where pip finds no build of it for your
+  platform it needs a Rust toolchain.
+
+Every score here was measured once, and olmOCR-bench's margin is about 0.9 points either way. Its text checks pass a
+page that holds only whitespace, so such pages were emptied before scoring. Speeds measured on a shared machine show
+order of magnitude only.
 
 ## Install
 
