@@ -45,7 +45,7 @@ from ..docmodel.page_breaks import join_page_split_rows
 from ..docmodel.hyphens import LINE_HYPHEN, resolve_line_hyphens
 from ..pdf.pdfium import holding_pdfium_lock
 from ..pdf.separators import Separators
-from ..pdf.symbols import pdfium_font, symbol_char
+from ..pdf.symbols import pdfium_font, symbol_char, utf16_chars
 from ..docmodel.model import (ARTEFACT, DELETED, INSERTED, KEPT, Cell, Document, Heading,
                               Paragraph, Run, Table)
 from .convert import ConversionError
@@ -796,6 +796,7 @@ def _read_page(pdf, index: int, borders: list[float] = (), shading: bool = False
             l, r, b, t = (ctypes.c_double() for _ in range(4))
             count = raw.FPDFText_CountChars(textpage.raw)
             codes = [raw.FPDFText_GetUnicode(textpage.raw, i) for i in range(count)]
+            text = utf16_chars(codes)
             generated = [raw.FPDFText_IsGenerated(textpage.raw, i) == 1 for i in range(count)]
             # PDFium's generated characters that separate nothing the page
             # draws, and where text drawn as images is (pdf/separators.py).
@@ -821,8 +822,10 @@ def _read_page(pdf, index: int, borders: list[float] = (), shading: bool = False
                         if target is chars:
                             furniture.append(gen)
                     continue
+                if not text[i]:                     # a UTF-16 pair's trailing unit (utf16_chars)
+                    continue
                 ch = ("\n" if cp in _LINE_BREAKS else " " if cp == 0xFFFE
-                      else LINE_HYPHEN if cp == 0x02 else chr(cp))
+                      else LINE_HYPHEN if cp == 0x02 else text[i])
                 if 0xF000 <= cp <= 0xF0FF:          # an icon in a symbol font
                     ch = symbol_char(cp, pdfium_font(textpage, i))
                 raw.FPDFText_GetCharBox(textpage.raw, i, l, r, b, t)

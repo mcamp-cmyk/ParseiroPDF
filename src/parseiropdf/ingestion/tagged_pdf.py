@@ -34,7 +34,7 @@ from ..docmodel.page_breaks import join_page_split_rows, return_runs_to_their_pa
 from ..docmodel.hyphens import LINE_HYPHEN, resolve_line_hyphens
 from ..pdf.pdfium import holding_pdfium_lock
 from ..pdf.separators import Separators
-from ..pdf.symbols import pdfium_font, symbol_char
+from ..pdf.symbols import pdfium_font, symbol_char, utf16_chars
 from ..docmodel.render import render_markdown
 from .convert import ConversionError
 
@@ -455,15 +455,16 @@ def _page_content(pdf, index: int) -> _PageContent:
     try:
         count = raw.FPDFText_CountChars(textpage.raw)
         codes = [raw.FPDFText_GetUnicode(textpage.raw, i) for i in range(count)]
+        text = utf16_chars(codes)
         generated = [raw.FPDFText_IsGenerated(textpage.raw, i) == 1 for i in range(count)]
         silent = Separators(page, textpage, codes, generated, red=red, green=green,
                             cell_at=_drawn_cells(page)).silent
         for i, cp in enumerate(codes):
-            if i in silent:
+            if i in silent or not text[i]:        # not text[i]: a character's second half (utf16_chars)
                 continue
             obj = raw.FPDFText_GetTextObject(textpage.raw, i)
             mcid = raw.FPDFPageObj_GetMarkedContentID(obj) if obj else -1
-            ch = " " if cp in (0x0D, 0x0A, 0xFFFE) else LINE_HYPHEN if cp == 0x02 else chr(cp)
+            ch = " " if cp in (0x0D, 0x0A, 0xFFFE) else LINE_HYPHEN if cp == 0x02 else text[i]
             if 0xF000 <= cp <= 0xF0FF:              # an icon in a symbol font
                 ch = symbol_char(cp, pdfium_font(textpage, i))
             if mcid < 0:

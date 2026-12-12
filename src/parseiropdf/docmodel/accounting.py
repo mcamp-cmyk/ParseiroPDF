@@ -45,7 +45,7 @@ def account_pdf(doc: Document, path: Path) -> list[Flag]:
     import pypdfium2 as pdfium
     import pypdfium2.raw as raw
 
-    from ..pdf.symbols import pdfium_font, symbol_char
+    from ..pdf.symbols import pdfium_font, symbol_char, utf16_chars
 
     by_page: dict[int, collections.Counter] = collections.defaultdict(collections.Counter)
     actual_boxes: dict[int, list] = collections.defaultdict(list)
@@ -70,12 +70,14 @@ def account_pdf(doc: Document, path: Path) -> list[Flag]:
             missing: list[tuple[int, str]] = []
             counted = 0     # position among the characters counted, for grouping
             try:
-                for i in range(raw.FPDFText_CountChars(textpage.raw)):
-                    if raw.FPDFText_IsGenerated(textpage.raw, i) == 1:
+                count = raw.FPDFText_CountChars(textpage.raw)
+                codes = [raw.FPDFText_GetUnicode(textpage.raw, i) for i in range(count)]
+                text = utf16_chars(codes)
+                for i, cp in enumerate(codes):
+                    if raw.FPDFText_IsGenerated(textpage.raw, i) == 1 or not text[i]:
                         continue
-                    cp = raw.FPDFText_GetUnicode(textpage.raw, i)
                     # U+0002 is the hyphen Word draws where it broke a word.
-                    ch = "-" if cp == 0x02 else chr(cp) if cp not in (0x0D, 0x0A, 0xFFFE) else " "
+                    ch = "-" if cp == 0x02 else text[i] if cp not in (0x0D, 0x0A, 0xFFFE) else " "
                     if 0xF000 <= cp <= 0xF0FF:      # an icon, as the readers read it
                         ch = symbol_char(cp, pdfium_font(textpage, i))
                     if ch.isspace():
