@@ -312,8 +312,10 @@ only as far as the body goes.
   read as lines of text.
 - In `tables` mode, a line of text set close under a table in the body (a note a few millimetres below it) may be read
   as one more row of that table.
-- The document reader follows the order the file gives; the page reader goes top to bottom, so a page set in
-  several columns of text is not put in column order by it.
+- A page set in two columns is read column by column: the left column, then the right, a line or table across both
+  ending the columns above it. A tagged PDF keeps the order its tags give. Three columns or more are read as two,
+  the third mixed with its neighbour. The page reader puts a table of the right column before the left column's next
+  line.
 - It reads a single file per call and holds it in memory; a long file takes time (the document reader and the page
   reader each read the whole text layer of every page asked for).
 

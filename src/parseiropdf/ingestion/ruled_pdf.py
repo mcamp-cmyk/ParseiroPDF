@@ -43,6 +43,7 @@ from pathlib import Path
 
 from ..docmodel.page_breaks import join_page_split_rows
 from ..docmodel.hyphens import LINE_HYPHEN, resolve_line_hyphens
+from ..pdf.document import PT_PER_MM, Box, Word, _gutter
 from ..pdf.pdfium import holding_pdfium_lock
 from ..pdf.separators import Separators
 from ..pdf.symbols import pdfium_font, symbol_char, utf16_chars
@@ -1534,6 +1535,7 @@ def _assemble(pages: list[_PageRead]):
             items.append((-grid.ys[0], "table", (grid, runs)))
         regions.extend(_unruled(page, body))
         items.sort(key=lambda it: it[0])
+        items = _reading_order(items)
         first = True
         paragraph: list[_Line] = []
 
@@ -1589,6 +1591,34 @@ def _assemble(pages: list[_PageRead]):
             first = False
         flush()
     return blocks, artefacts, regions
+
+
+def _reading_order(items: list) -> list:
+    """A page's lines and tables, sorted by height, put in reading order: on a page set in two columns (the page
+    reader's _gutter, over the lines' text) the left column's before the right's. A line or a table across the gutter
+    (a title, a table as wide as the page) ends the columns above it, which are read first.
+    shortcut: two columns at most, as the page reader's reading_rows; upgrade with it."""
+    rows = [sorted((Word("", Box(a / PT_PER_MM, 0, b / PT_PER_MM, 0), "", line.size, False) for a, b in line.chunks),
+                   key=lambda w: w.box.x0) for _, kind, line in items if kind == "line" and line.chunks]
+    gutter = _gutter(rows)
+    if gutter is None:
+        return items
+    gutter *= PT_PER_MM
+    out: list = []
+    left: list = []
+    right: list = []
+    for item in items:
+        _, kind, thing = item
+        spans = thing.chunks if kind == "line" else [(thing[0].xs[0], thing[0].xs[-1])]
+        if any(a < gutter < b for a, b in spans) or (any(b <= gutter for a, b in spans)
+                                                      and any(a >= gutter for a, b in spans)):
+            out += left + right + [item]
+            left, right = [], []
+        elif spans and spans[0][0] >= gutter:
+            right.append(item)
+        else:
+            left.append(item)
+    return out + left + right
 
 
 def _join_row(row: list[Cell], rest: list[Cell]) -> None:

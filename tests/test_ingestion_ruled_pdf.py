@@ -1566,3 +1566,41 @@ def test_cells_whose_text_wraps_onto_the_same_lines_stay_one_row(tmp_path):
     _, doc = _read(tmp_path, [[[["Item", "Notes", "Remarks"], row]]], widths=[60, 140, 140])
     assert len(doc.tables()[0].rows) == 2
     assert doc.tables()[0].rows[1][1].text() == notes
+
+
+def test_a_page_set_in_two_columns_is_read_column_by_column(tmp_path):
+    """A page set in two columns with a ruled table at the head of its left column: the title across both columns,
+    then the left column (its table, then its lines), then the right column, as the page reader reads such a page."""
+    import re
+
+    ops = [_txt(150, 790, "Paired Columns and a Table")]
+    ops += _three_column_borders(770, 734, (50, 130, 210)) + [_hl(50, 210, 752)]
+    ops += [_txt(53, 757, "Key"), _txt(133, 757, "Value"), _txt(53, 739, "k1"), _txt(133, 739, "v1")]
+    for i in range(12):
+        ops += [_txt(50, 715 - 14 * i, f"left text {i:02d} runs on to the edge"),
+                _txt(315, 775 - 14 * i, f"right text {i:02d} runs on to the edge")]
+    blocks = _drawn_doc(tmp_path, ops).blocks
+    flat = " ".join("TABLE" if hasattr(b, "rows") else b.text() for b in blocks)
+    assert re.findall(r"Paired|TABLE|(?:left|right) text \d\d", flat) == (
+        ["Paired", "TABLE"] + [f"left text {i:02d}" for i in range(12)] + [f"right text {i:02d}" for i in range(12)])
+
+
+def test_a_column_holding_a_figure_s_short_labels_is_still_a_column(tmp_path):
+    """The right column holds a few lines of text and a figure whose tick labels, each a line of its own, outnumber
+    them: the labels are no measure of how full the column's lines are, and the page is still read column by
+    column."""
+    import re
+
+    ops = [_txt(150, 790, "Paired Columns and a Table")]
+    ops += _three_column_borders(770, 734, (50, 130, 210)) + [_hl(50, 210, 752)]
+    ops += [_txt(53, 757, "Key"), _txt(133, 757, "Value"), _txt(53, 739, "k1"), _txt(133, 739, "v1")]
+    for i in range(12):
+        ops.append(_txt(50, 715 - 14 * i, f"left text {i:02d} runs on to the edge"))
+    for i in range(6):
+        ops.append(_txt(315, 775 - 14 * i, f"right text {i:02d} runs on to the edge"))
+    for i in range(14):
+        ops.append(_txt(320, 680 - 9 * i, str(2 * (14 - i))))
+    blocks = _drawn_doc(tmp_path, ops).blocks
+    flat = " ".join("TABLE" if hasattr(b, "rows") else b.text() for b in blocks)
+    assert re.findall(r"Paired|TABLE|(?:left|right) text \d\d", flat) == (
+        ["Paired", "TABLE"] + [f"left text {i:02d}" for i in range(12)] + [f"right text {i:02d}" for i in range(6)])

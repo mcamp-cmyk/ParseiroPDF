@@ -321,12 +321,15 @@ def reading_rows(words: list[Word]) -> list[list[Word]]:
 
 GUTTER_STEP = 0.5       # mm: the resolution a gutter is looked for at
 GUTTER_FILL = 0.5       # a column's lines span half its width at least (labels with their values far apart do not)
+GUTTER_LINE_EMS = 4     # stretches of text shorter than this many ems (a figure's tick labels, a number) are not measured
 
 
 def _gutter(rows: list[list[Word]]) -> float | None:
     """Where a page set in two columns has its gutter, or None: the middle of the widest band, in the middle 40% of
     the text's width, that the fewest lines cross; an em wide at least, with three lines at least on each side that
-    do not cross it, and those lines filling their column (GUTTER_FILL)."""
+    do not cross it, and those lines filling their column (GUTTER_FILL). A line is measured by its longest stretch
+    (_spans): a column's line of text runs on across it, where a table printed as text breaks into cells. Lines with
+    no stretch of GUTTER_LINE_EMS are left out: a figure's labels say nothing of how full its column is."""
     words = [w for row in rows for w in row]
     if len(rows) < 6:
         return None
@@ -359,8 +362,9 @@ def _gutter(rows: list[list[Word]]) -> float | None:
         if any(a < gutter < b for a, b in _spans(row)):
             continue
         for side, part in zip(sides, ([w for w in row if w.box.x1 <= gutter], [w for w in row if w.box.x0 >= gutter])):
-            if part:
-                side.append(part[-1].box.x1 - part[0].box.x0)
+            stretch = max((b - a for a, b in _spans(part)), default=0.0)
+            if stretch >= GUTTER_LINE_EMS * em:
+                side.append(stretch)
     for side, room in zip(sides, (gutter - x0, x1 - gutter)):
         if len(side) < 3 or sorted(side)[len(side) // 2] < GUTTER_FILL * room:
             return None

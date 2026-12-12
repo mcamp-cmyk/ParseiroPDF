@@ -208,6 +208,25 @@ def test_the_page_reader_reads_two_columns_one_after_the_other(tmp_path):
                      + [f"right text {i:02d} runs on to the edge" for i in range(12)] + ["7"])
 
 
+def test_a_table_printed_as_text_leaves_no_gutter_between_its_columns():
+    """A page in one column: a table printed as aligned text, its columns parted by a wide channel no row crosses,
+    and a paragraph across the page. The table's halves are cells, not lines of text filling two columns: each row is
+    read whole."""
+    from parseiropdf.pdf.document import Box, Word, baseline_rows, reading_rows
+
+    def word(text, x0, top, width):
+        return Word(text, Box(x0, top, x0 + width, top + 3.5), "Helvetica", 10.0, False)
+
+    words = []
+    for i in range(8):
+        top = 20 + 5 * i
+        words += [word(f"Region{i}", 20, top, 18)] + [word(f"{i}.{k}%", x, top, 8) for k, x in
+                                                       enumerate((45, 65, 85, 120, 140, 160))]
+    for i in range(5):
+        words += [word(f"w{i}{k}", 20 + 13.5 * k, 70 + 5 * i, 12) for k in range(11)]
+    assert reading_rows(words) == baseline_rows(words)
+
+
 def test_short_labels_with_their_values_far_right_stay_on_their_lines(tmp_path):
     pdf = PdfSpec()
     page = pdf.page()
