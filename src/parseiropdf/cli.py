@@ -1,4 +1,5 @@
-"""The command line: `parseiropdf <in.pdf> [-o out] [--to md|json] [--mode auto|document|tables] [--pages 1-3,7]`."""
+"""The command line: `parseiropdf <file> [-o out] [--to md|json] [--mode auto|document|tables|convert] [--pages 1-3,7]
+[--verify] [--corrections FILE] [--sections]`."""
 from __future__ import annotations
 
 import argparse
@@ -12,8 +13,10 @@ from .verification import SECOND_READERS
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="parseiropdf", description="Convert a PDF to Markdown or JSON, reading its tables as tables.")
-    parser.add_argument("input", type=Path, help="the PDF to read (a .docx is read as a document)")
+        prog="parseiropdf", description="Read a PDF, Word file, workbook, XML schema or Markdown file as Markdown or "
+                                        "JSON, its tables as tables, and verify the reading when asked.")
+    parser.add_argument("input", type=Path, help="the file to read: a PDF, .docx, .xlsx, .xsd or .md (another kind "
+                                                 "goes to the converters)")
     parser.add_argument("-o", "--output", type=Path, help="write here; standard output when omitted")
     parser.add_argument("--to", choices=FORMATS, help="md or json (default: json for an -o ending in .json, else md)")
     parser.add_argument("--mode", choices=MODES, default="auto",

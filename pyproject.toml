@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "parseiropdf"
-version = "0.1.0"
-description = "Convert a PDF to Markdown or JSON, reading its tables as tables."
+version = "0.2.0"
+description = "Read PDFs, Word files, workbooks and schemas as Markdown or JSON, tables as tables, and verify the reading."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
-keywords = ["pdf", "markdown", "json", "tables", "converter"]
+keywords = ["pdf", "docx", "xlsx", "xsd", "markdown", "json", "tables", "converter"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
@@ -30,6 +30,7 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=8.0"]
+docling = ["docling>=2.0"]
 
 [project.urls]
 Homepage = "https://github.com/mcamp-cmyk/ParseiroPDF"
