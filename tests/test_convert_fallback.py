@@ -206,3 +206,35 @@ def test_a_file_it_may_not_read_is_a_conversion_error(tmp_path, monkeypatch, cap
         parse(path)
     exit_status = main([str(path)])
     assert "cannot be read" in capsys.readouterr().err and exit_status == 1
+
+
+def _scan(tmp_path, text_layer: bool):
+    """A page that is one picture, as a scanner makes it; with `text_layer`, an earlier OCR pass's text drawn
+    invisibly over it (text render mode 3), as archives publish old books."""
+    from tests.tagged_pdfgen import IMAGE, write_pdf
+    content = b"q 595 0 0 842 0 0 cm /Im0 Do Q"
+    if text_layer:
+        content += (b" BT /F1 12 Tf 3 Tr 72 760 Td (A page of old print read by an earlier pass) Tj"
+                    b" 0 -16 Td (and a second line of it) Tj ET")
+    path = tmp_path / "scan.pdf"
+    path.write_bytes(write_pdf({
+        1: b"<< /Type /Catalog /Pages 2 0 R >>", 2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >>"
+           b" /XObject << /Im0 6 0 R >> >> /Contents 4 0 R >>",
+        4: b"<< /Length %d >>\nstream\n" % len(content) + content + b"\nendstream",
+        5: b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", 6: IMAGE}))
+    return path
+
+
+def test_a_scan_with_a_text_layer_pdf_inspector_leaves_out_goes_to_markitdown(tmp_path):
+    pytest.importorskip("pdf_inspector")
+    pytest.importorskip("markitdown")
+    text, backend = to_markdown(_scan(tmp_path, text_layer=True))
+    assert backend == "markitdown"
+    assert "read by an earlier pass" in text
+
+
+def test_a_scan_without_a_text_layer_is_still_refused(tmp_path):
+    pytest.importorskip("pdf_inspector")
+    with pytest.raises(ImageOnlyPdfError):
+        to_markdown(_scan(tmp_path, text_layer=False))

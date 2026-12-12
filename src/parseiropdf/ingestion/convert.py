@@ -38,7 +38,7 @@ class ConversionError(RuntimeError):
 
 
 class ImageOnlyPdfError(ConversionError):
-    """pdf-inspector found no text in a PDF: a scanned, image-only file.
+    """pdf-inspector found no text in a PDF and classes it as scanned: an image-only file.
 
     Not handed to the markitdown fallback: on a scan markitdown extracts a few hundred characters of page
     furniture, which is not empty and would pass for a reading. Only OCR or a file with a text layer can be read.
@@ -63,10 +63,14 @@ class PdfInspectorConverter:
         result = pdf_inspector.process_pdf(str(path))
         markdown = result.markdown
         if not markdown or not markdown.strip():
-            raise ImageOnlyPdfError(
-                f"{Path(path).name}: no extractable text "
-                f"(pdf_type={result.pdf_type!r}, confidence={result.confidence:.2f}, "
-                f"pages_needing_ocr={result.pages_needing_ocr}); a scanned, image-only PDF needs OCR")
+            found = (f"pdf_type={result.pdf_type!r}, confidence={result.confidence:.2f}, "
+                     f"pages_needing_ocr={result.pages_needing_ocr}")
+            if result.pdf_type == "scanned":
+                raise ImageOnlyPdfError(f"{Path(path).name}: no extractable text ({found}); "
+                                        "a scanned, image-only PDF needs OCR")
+            # Not a bare scan: a text layer pdf-inspector leaves out, such as an earlier OCR pass drawn
+            # invisibly over the page's picture. Handed on to markitdown, which reads it.
+            raise ConversionError(f"{Path(path).name}: pdf-inspector wrote no text ({found})")
         return _Converted(markdown, source=result)
 
 
@@ -136,9 +140,9 @@ def to_markdown(path: Path) -> tuple[str, str]:
     """The file at `path` as Markdown, by a converter: (markdown, converter).
 
     `.md`/`.markdown` is read as it is ("passthrough"). A PDF goes to pdf-inspector, then to markitdown when
-    pdf-inspector fails (no wheel for the platform, a file it cannot process; a panic from the Rust side arrives as
-    a BaseException and falls back too); a PDF pdf-inspector finds no text in is refused (ImageOnlyPdfError), not
-    handed on. Anything else goes to markitdown. A conversion that did not happen is a ConversionError."""
+    pdf-inspector fails (no wheel for the platform, a file it cannot process, a text layer it leaves out; a panic
+    from the Rust side arrives as a BaseException and falls back too); a PDF pdf-inspector classes as scanned is
+    refused (ImageOnlyPdfError), not handed on. Anything else goes to markitdown. A conversion that did not happen is a ConversionError."""
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix in _PASSTHROUGH_SUFFIXES:

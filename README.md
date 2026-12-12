@@ -17,8 +17,9 @@ Three readings are behind one call:
   puts them.
 - **`tables`**: the page reader. Each page gives its lines of text and the tables its body holds, found from where the
   words stand and from the rules and boxes the page draws, whatever the file tags or leaves untagged.
-- **`convert`**: a converter. pdf-inspector reads a PDF (markitdown when it cannot), markitdown any other file; the
-  result is their Markdown, read back into blocks for the JSON. They do not say where a page ends.
+- **`convert`**: a converter. pdf-inspector reads a PDF (markitdown when it cannot, or when it leaves out a text layer,
+  such as an earlier OCR pass drawn invisibly over a scan's picture), markitdown any other file; the result is their
+  Markdown, read back into blocks for the JSON. They do not say where a page ends.
 
 `auto` (the default) uses the document reader when it can read the file, the page reader when it cannot (a PDF whose
 structure tree has no tables and that draws no table borders is read page by page), and a converter when neither can.
