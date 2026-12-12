@@ -24,6 +24,7 @@ dependencies = [
     "lxml>=5.0",
     "pdf-inspector>=0.2.6,<0.3",
     "markitdown[docx]>=0.1.8,<0.2",
+    "openpyxl>=3.1",
 ]
 
 [project.optional-dependencies]

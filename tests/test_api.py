@@ -271,3 +271,10 @@ def test_bad_arguments_and_unreadable_files(tmp_path):
     with pytest.raises(ConversionError, match="not a readable PDF"):
         convert(_write(tmp_path, b"not a pdf at all", "bad.pdf"), mode="tables")
     assert parseiropdf.__version__ == "0.1.0"
+
+
+def test_a_pdf_with_another_name_is_still_read_page_by_page(tmp_path):
+    path = report(tmp_path)
+    renamed = path.with_suffix(".bin")
+    path.rename(renamed)
+    assert parse(renamed, mode="tables")["reader"] == "tables"

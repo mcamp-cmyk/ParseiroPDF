@@ -156,8 +156,10 @@ def read_structured(path: Path, *, source: str | None = None, join_split_rows: b
 
     A tagged PDF whose tag tree holds tables is read from its tree, an
     untagged one that draws its table borders from those borders, a .docx
-    from its table grid. None for anything else, or when that reader cannot
-    read the document; the caller then reads the page layout.
+    from its table grid, a workbook sheet by sheet, a schema as its
+    declarations, a Markdown file as it is. None for anything else, or when
+    that reader cannot read the document; the caller then reads the page
+    layout, or converts the file.
     """
     path = Path(path)
     suffix = path.suffix.lower()
@@ -173,6 +175,16 @@ def read_structured(path: Path, *, source: str | None = None, join_split_rows: b
         elif suffix == ".docx":
             from . import word_grid
             return word_grid.read_docx(path, source=source)
+        elif suffix == ".xlsx":
+            from .workbook import read_workbook
+            return read_workbook(path, source=source)
+        elif suffix == ".xsd":
+            from .schema import read_schema
+            return read_schema(path, source=source)
+        elif suffix in _PASSTHROUGH_SUFFIXES:
+            from ..docmodel.markdown import read_markdown
+            return read_markdown(path.read_text(encoding="utf-8-sig"), source=source or path.name,
+                                 reader="markdown", sha256=content_hash(path))
     except _NEVER_SWALLOW:
         raise
     except BaseException:

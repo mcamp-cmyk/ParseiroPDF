@@ -60,6 +60,14 @@ def parse_pages(spec) -> list[int] | None:
     return sorted(numbers)
 
 
+_KINDS = {".docx": "Word", ".xlsx": "workbook", ".xsd": "schema", ".md": "Markdown", ".markdown": "Markdown"}
+
+
+def _starts_as_pdf(path: Path) -> bool:
+    with open(path, "rb") as f:
+        return f.read(5) == b"%PDF-"
+
+
 def parse(path, mode: str = "auto", pages=None, *, header_mm: float | None = None,
           footer_mm: float | None = None, shading: bool = False) -> dict:
     """The file at `path` read as data: the JSON form of the README, as a dict.
@@ -82,11 +90,13 @@ def _read(path, mode: str, pages, header_mm: float | None, footer_mm: float | No
     if not path.is_file():
         raise ConversionError(f"{path}: no such file")
     wanted = parse_pages(pages)
-    word_file = path.suffix.lower() == ".docx"
-    if word_file and wanted is not None:
-        raise ConversionError(f"{path.name}: a Word file has no pages to choose")
-    if word_file and mode == "tables":
-        raise ConversionError(f"{path.name}: mode 'tables' reads PDFs; use 'document' for a Word file")
+    # A file with no pages: a Word file, a workbook, a schema, Markdown, or anything else that is no PDF.
+    paged = path.suffix.lower() == ".pdf" or _starts_as_pdf(path)
+    kind = _KINDS.get(path.suffix.lower(), "non-PDF")
+    if not paged and wanted is not None:
+        raise ConversionError(f"{path.name}: a {kind} file has no pages to choose")
+    if not paged and mode == "tables":
+        raise ConversionError(f"{path.name}: mode 'tables' reads PDFs; use 'document' for a {kind} file")
     layout = None if header_mm is None and footer_mm is None else PageLayout(header_mm, footer_mm)
 
     if mode == "convert":
@@ -100,7 +110,7 @@ def _read(path, mode: str, pages, header_mm: float | None, footer_mm: float | No
                 "mode 'tables' reads the page")
     if doc is not None:
         return _document_result(doc, path.name, wanted)
-    if word_file:
+    if not paged:
         return _converted_result(path, wanted)
     try:
         return _tables_result(path, wanted, layout)
