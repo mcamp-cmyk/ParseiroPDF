@@ -133,6 +133,8 @@ REFUSED = {
     "an accept with a value": dict(action="accept", check="second-reading", value="36"),
     "an accept naming no check": dict(action="accept", value=None),
     "an accept of a check that is not run": dict(action="accept", check="spelling", value=None),
+    "an accept of a second reading that never ran": dict(action="accept", check="second-reading-unavailable",
+                                                         value=None),
     "a correction naming a check": dict(check="second-reading"),
     "a correction explaining a flag on no cell": dict(explains=["region"]),
     "not_a_table on a cell": dict(action="not_a_table", value=None),
@@ -259,6 +261,8 @@ def test_a_file_with_a_malformed_entry_is_refused_naming_the_file_and_the_entry(
             load_corrections(path)
     for text, message in (("- [not, a, mapping]\n", "entry 1 is not a mapping of fields"),
                           ("- id: C-1\n  action: accept\n", "correction C-1: it has no anchor, fingerprint"),
+                          ("- {id: null, anchor: {page: 1}, fingerprint: x, action: accept, check: region}\n",
+                           "entry 1: it has no id"),
                           ("corrections: {id: C-1}\n", "the corrections are a list of entries"),
                           ("- id: C-1\n  anchor: {page: 1\n", "not YAML"),
                           ("- {id: C-1, anchor: {page: 1}, fingerprint: x, action: accept, check: region}\n"
@@ -268,6 +272,12 @@ def test_a_file_with_a_malformed_entry_is_refused_naming_the_file_and_the_entry(
             load_corrections(_file(tmp_path, text))
     with pytest.raises(ValueError, match="no such file"):
         load_corrections(tmp_path / "missing.yaml")
+
+
+def test_an_accept_of_a_second_reading_that_never_ran_says_what_settles_it():
+    with pytest.raises(ValueError, match="the second reader did not run, so nothing was compared"):
+        load_corrections([{"id": "C-1", "anchor": {"page": None}, "fingerprint": "x", "action": "accept",
+                           "check": "second-reading-unavailable"}])
 
 
 def test_entries_given_as_data_are_checked_as_a_file_is():

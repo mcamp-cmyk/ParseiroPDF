@@ -138,10 +138,12 @@ def split_sections(markdown: str) -> list[Section]:
     for i, line in enumerate(all_lines):
         h = headings.get(i)
         if h is not None and h[1] not in skip:
-            if lines or level:
+            # Blank lines before the first heading are no preamble: they go with that heading.
+            if level or any(map(str.strip, lines)):
                 raw.append((level, heading, lines))
+                lines = []
             level, heading = h
-            lines = [line]
+            lines.append(line)
         else:
             lines.append(line)
     if lines or level:

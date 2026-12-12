@@ -14,7 +14,7 @@ EDITION_LINES = 200
 _MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
            "november", "december")
 _MONTH = "(" + "|".join(_MONTHS) + ")"
-_VERSION = re.compile(r"\b(?:release\s+(\d+)\s+)?version:?\s+(\d+(?:\.\d+)+)\b", re.IGNORECASE)
+_VERSION = re.compile(r"\b(?:release\s+(\d+)\s+)?(version):?\s+(\d+(?:\.\d+)*)\b", re.IGNORECASE)
 _DAY_MONTH = re.compile(r"\b(\d{1,2})\s+" + _MONTH + r"\s+(\d{4})\b", re.IGNORECASE)
 _MONTH_DAY = re.compile(r"\b" + _MONTH + r"\s+(\d{1,2}),\s+(\d{4})\b", re.IGNORECASE)
 # Table rules, emphasis and heading marks between the words.
@@ -59,11 +59,11 @@ def edition_of(markdown: str) -> dict | None:
     found: dict = {}
     for line in markdown.splitlines()[:EDITION_LINES]:
         line = " ".join(_MARKUP.sub(" ", line).split())
-        version = _VERSION.search(line)
-        if version and "version" not in found:
-            if version.group(1):
-                found["release"] = version.group(1)
-            found["version"] = version.group(2)
+        version = None if "version" in found else _version(line)
+        if version:
+            release, found["version"] = version
+            if release:
+                found["release"] = release
         if "date" not in found:
             date = _date(line)
             if date:
@@ -71,6 +71,18 @@ def edition_of(markdown: str) -> dict | None:
         if "version" in found and "date" in found:
             break
     return found or None
+
+
+def _version(line: str) -> tuple[str | None, str] | None:
+    """(release, version) where the line states its own edition: "Release 3 Version 2", a line opening with
+    "Version 2.3", or a capitalised "Version 2.3" further in. A lower-case "version" in running text is another
+    thing's ("Python version 3.11"), and a whole number is a version only after a release or opening the line."""
+    for match in _VERSION.finditer(line):
+        release, word, number = match.groups()
+        label = bool(release) or match.start() == 0
+        if (label or word[0].isupper()) and (label or "." in number):
+            return release, number
+    return None
 
 
 def _date(line: str) -> str | None:

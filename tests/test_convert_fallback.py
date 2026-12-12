@@ -178,3 +178,31 @@ def test_a_pdf_with_another_name_is_read_by_the_document_reader(tmp_path):
         path.write_bytes(ruled_pdf([[[["Item", "Count"], ["Bolt", "12"]]]]))
         result = parse(path, verify=True)
         assert result["reader"] == "ruled-grid" and result["verification"]["verified"] is True
+
+
+@pytest.mark.parametrize("name, message", [
+    ("parts.docx", "the document reader cannot read it as a Word file"),
+    ("notes.txt", "the document reader reads PDF, Word (.docx), workbook (.xlsx), schema (.xsd) and Markdown"),
+])
+def test_document_mode_says_why_it_cannot_read_a_file_that_is_no_pdf(tmp_path, name, message):
+    path = tmp_path / name
+    path.write_text("plain notes\n", encoding="utf-8")
+    with pytest.raises(ConversionError, match=message.replace("(", r"\(").replace(")", r"\)").replace(".", r"\.")):
+        parse(path, mode="document")
+
+
+def test_a_file_it_may_not_read_is_a_conversion_error(tmp_path, monkeypatch, capsys):
+    from pathlib import Path
+    path = tmp_path / "notes.md"
+    path.write_text("# Notes\n", encoding="utf-8")
+    real = Path.open
+
+    def denied(self, *args, **kwargs):
+        if self.name == "notes.md":
+            raise PermissionError(13, "Permission denied")
+        return real(self, *args, **kwargs)
+    monkeypatch.setattr(Path, "open", denied)
+    with pytest.raises(ConversionError, match="notes.md: cannot be read \\(Permission denied\\)"):
+        parse(path)
+    exit_status = main([str(path)])
+    assert "cannot be read" in capsys.readouterr().err and exit_status == 1

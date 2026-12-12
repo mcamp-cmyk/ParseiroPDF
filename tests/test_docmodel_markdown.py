@@ -1,5 +1,7 @@
 """Markdown read back into a document model (docmodel/markdown.py): what a converter wrote, as headings,
 paragraphs and tables."""
+import pytest
+
 from parseiropdf.docmodel.markdown import read_markdown
 from parseiropdf.docmodel.model import Heading, Paragraph, Table
 
@@ -45,6 +47,19 @@ def test_a_fence_is_one_paragraph_and_never_a_heading_or_a_table():
     md = "# Notes\n\n```python\n# a comment\nx = 1 | 2\n```\n"
     assert _shape(read_markdown(md, source="n.md", reader="markdown")) == [
         ("heading", 1, "Notes"), ("paragraph", "```python # a comment x = 1 | 2 ```")]
+
+
+def test_a_heading_ending_in_a_hash_keeps_it_and_a_closing_sequence_is_dropped():
+    md = "# Learn C#\n## Parts ##\n"
+    assert _shape(read_markdown(md, source="n.md", reader="markdown")) == [
+        ("heading", 1, "Learn C#"), ("heading", 2, "Parts")]
+
+
+@pytest.mark.parametrize("rule", ["|-|-|", "|:-|-:|", "| --- | --- "])
+def test_a_short_or_open_delimiter_row_is_no_table_row(rule):
+    md = f"|Item|Qty|\n{rule}\n|Bolt|4|\n"
+    assert _shape(read_markdown(md, source="n.md", reader="markdown")) == [
+        ("table", [["Item", "Qty"], ["Bolt", "4"]])]
 
 
 def test_list_items_and_quoted_lines_are_paragraphs_of_their_own():

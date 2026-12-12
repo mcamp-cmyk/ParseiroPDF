@@ -17,6 +17,12 @@ def test_a_document_starting_with_a_heading_has_no_empty_preamble():
     assert [x.level for x in split_sections("# A\nx\n")] == [1]
 
 
+def test_blank_lines_before_the_first_heading_make_no_preamble():
+    md = "\n\n# A\nx\n"
+    s = split_sections(md)
+    assert [x.heading for x in s] == ["A"] and "".join(x.text for x in s) == md
+
+
 def test_a_hash_line_inside_a_code_fence_is_not_a_heading():
     md = "# Real\n```\n# not a heading\n```\n~~~~\n## nor this\n~~~~\n"
     assert [x.heading for x in split_sections(md)] == ["Real"]

@@ -160,7 +160,8 @@ names. In `convert` mode the Markdown is the converter's own. With `--verify` th
   reader does not say where a page ends) and its `blocks` in reading order. The document reader lists the pages that
   have blocks; `tables` mode lists every page read, one with nothing on it too (its `blocks` is empty).
 - `title`, when found: the PDF's own title, else the first heading. `edition`, when found: `version`, `release` and
-  `date` (ISO), as the first 200 lines of the Markdown state them (`Release 3 Version 1.2`, `11 December 2031`).
+  `date` (ISO), as the first 200 lines of the Markdown state them (`Release 3 Version 1.2`, `11 December 2031`). A
+  lower-case "version" in running text, as in "Python version 3.11", is another thing's, not the document's.
 - `sections`, with `--sections`: the Markdown split at its headings, each `{"level", "heading", "anchor", "part",
   "text"}` (level 0 for the text before the first heading); joining the texts gives the Markdown back. A heading
   repeated on every page with a number in it (a running header) starts no section, and a section over 12,000
@@ -171,8 +172,8 @@ names. In `convert` mode the Markdown is the converter's own. With `--verify` th
   - `{"type": "paragraph", "text": "..."}`: a paragraph, or in `tables` mode one line of text,
   - `{"type": "table", ...}`:
     - `page`: the page the table starts on;
-    - `index` (document mode): the table's number among the tables as read, counted from 0; corrections and flags
-      name a table by it;
+    - `index` (`document` and `convert` modes): the table's number among the tables as read, counted from 0;
+      corrections and flags name a table by it;
     - `header`: its header cells, each `{"text", "first", "last", "tier"}`: the columns it names, `first` to `last`
       (from 0), and its `tier` (0 on top; a label set over several columns is a cell of tier 0 above the cells
       of tier 1 under it). In `document` mode the header is the table's first row and every cell has tier 0;
@@ -261,7 +262,8 @@ A corrections file lists reviewed corrections to the document reader's reading, 
   cell's text is common. When the file changes and the text moves, the entry follows it to the one place that holds
   it; when no place or several do, it is stale: reported, not applied. An entry on an empty cell never moves.
 - `action`: `replace` (`value`: the new text), `move` (`value: {cell: N}` on its row, or `{row: N, cell: N}`),
-  `not_a_table`, or `accept` (`check`: the flag's check; no value).
+  `not_a_table`, or `accept` (`check`: the flag's check; no value). A `second-reading-unavailable` flag takes no
+  accept: nothing was compared; a second reader that runs settles it.
 - `explains`: for a correction, the checks (`second-reading`, `second-reading-missing`, `second-reading-merged`)
   whose flags on the place it changes it settles.
 - Optional: `reason`, `author`, `date`.

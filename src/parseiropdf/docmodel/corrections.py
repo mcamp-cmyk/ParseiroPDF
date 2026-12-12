@@ -46,9 +46,10 @@ from .flags import Flag
 from .model import DELETED, Cell, Document, Paragraph, Run, Table, row_page
 
 ACTIONS = ("replace", "move", "not_a_table", "accept")
-# The checks a verification runs on the reading (verification.py): an accept names one.
+# The checks a verification runs on the reading (verification.py): an accept names one. Not
+# second-reading-unavailable: a second reading that never ran compared nothing, so no accept settles it.
 CHECKS = ("accounting", "accounting-extra", "region", "second-reading", "second-reading-missing",
-          "second-reading-merged", "second-reading-unread", "second-reading-unavailable")
+          "second-reading-merged", "second-reading-unread")
 # Those whose flags are on a cell or a row: a correction of that place may explain one. The others' flags are on no
 # cell: only a page accept settles them.
 EXPLAINS_CHECKS = ("second-reading", "second-reading-missing", "second-reading-merged")
@@ -184,6 +185,9 @@ def _check_problems(c: Correction, action: str) -> list[str]:
             problems.append(f"the check reads as {_yaml(c.check)} {c.check!r} in YAML: quote it")
         elif not c.check:
             problems.append(f"an accept names the check it accepts (check: one of {', '.join(CHECKS)})")
+        elif c.check == "second-reading-unavailable":
+            problems.append("the second reader did not run, so nothing was compared: an accept cannot settle that; "
+                            "reading with a second reader that is installed settles it")
         elif c.check not in CHECKS:
             problems.append(f"an accept of {c.check!r} accepts no check a verification runs ({', '.join(CHECKS)})")
         if explains != []:
@@ -212,7 +216,7 @@ def validate_entry(c: Correction) -> list[str]:
     """What is wrong with `c` on its own: its action, fingerprint, anchor, value, check and `explains`. Each problem
     is a sentence; none when the entry is well formed."""
     problems = []
-    if not str(c.id).strip():
+    if c.id is None or not str(c.id).strip():
         problems.append("it has no id")
     action = None
     if not isinstance(c.action, str):
@@ -254,7 +258,7 @@ def load_corrections(source) -> list[Correction]:
         if not isinstance(e, dict):
             raise ValueError(f"{name}entry {n} is not a mapping of fields")
         what = f"correction {e['id']}" if e.get("id") is not None else f"entry {n}"
-        missing = [k for k in _REQUIRED if k not in e]
+        missing = [k for k in _REQUIRED if k not in e or (k == "id" and e[k] is None)]
         if missing:
             raise ValueError(f"{name}{what}: it has no {', '.join(missing)}")
         if isinstance(e.get("id"), (list, dict)):

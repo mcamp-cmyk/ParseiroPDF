@@ -1,13 +1,15 @@
-"""The two readings behind one call: a PDF (or a Word file) to a result as data, to Markdown, or to JSON.
+"""The three readings behind one call: a file to a result as data, to Markdown, or to JSON.
 
 `mode="document"`: the document reader. A PDF whose structure tree tags its tables is read from the tree, an untagged
-one that draws its table borders from the borders (a Word file from its table grid). The result is headings,
-paragraphs and tables.
+one that draws its table borders from the borders, a Word file from its table grid, a workbook sheet by sheet, a
+schema as its declarations, a Markdown file as it is. The result is headings, paragraphs and tables.
 
-`mode="tables"`: the page reader. Each page gives its text lines and the tables its body holds, read from the words'
-places and the lines the page draws.
+`mode="tables"`: the page reader, for PDFs. Each page gives its text lines and the tables its body holds, read from
+the words' places and the lines the page draws.
 
-`mode="auto"`: the document reader when it can read the file, the page reader otherwise.
+`mode="convert"`: a converter (pdf-inspector for a PDF, markitdown for the rest), its Markdown read back into blocks.
+
+`mode="auto"`: the document reader when it can read the file, else the page reader for a PDF, else a converter.
 
 `verify=True` checks the document reader's reading (verification.py) and adds what the checks found;
 `corrections` applies reviewed corrections to it (docmodel/corrections.py). The result gives the document's title
@@ -77,8 +79,8 @@ def parse(path, mode: str = "auto", pages=None, *, header_mm: float | None = Non
           second_reader: str = "auto", corrections=None, sections: bool = False) -> dict:
     """The file at `path` read as data: the JSON form of the README, as a dict.
 
-    `mode`: "auto", "document" or "tables". `pages`: "1-3,7", or numbers; None for every page (PDFs only: a Word
-    file has no pages). `header_mm`, `footer_mm`: for mode "tables", where the page's body starts, in mm from the
+    `mode`: "auto", "document", "tables" or "convert". `pages`: "1-3,7", or numbers; None for every page (PDFs only:
+    no other file has pages). `header_mm`, `footer_mm`: for mode "tables", where the page's body starts, in mm from the
     top, and ends, in mm from the bottom, on a page that draws no separator line there (35 and 20 by default).
     `shading`: for the document reader, a cell filled red or green is read as the cell's colour and its text is
     kept; by default such a fill marks the text on it deleted or inserted, and deleted text is left out.
@@ -161,6 +163,11 @@ def _read_file(path, mode: str, pages, header_mm: float | None, footer_mm: float
     path = Path(path)
     if not path.is_file():
         raise ConversionError(f"{path}: no such file")
+    try:
+        with path.open("rb"):
+            pass
+    except OSError as exc:
+        raise ConversionError(f"{path.name}: cannot be read ({exc.strerror or exc})") from None
     wanted = parse_pages(pages)
     # A file with no pages: a Word file, a workbook, a schema, Markdown, or anything else that is no PDF.
     paged = path.suffix.lower() == ".pdf" or starts_as_pdf(path)
@@ -177,9 +184,11 @@ def _read_file(path, mode: str, pages, header_mm: float | None, footer_mm: float
     if mode in ("auto", "document"):
         doc = read_structured(path, shading=shading)
         if doc is None and mode == "document":
-            raise ConversionError(
-                f"{path.name}: the document reader finds no tagged tables and no ruled tables to read; "
-                "mode 'tables' reads the page")
+            raise ConversionError(f"{path.name}: " + (
+                "the document reader finds no tagged tables and no ruled tables to read; mode 'tables' reads the page"
+                if paged else f"the document reader cannot read it as a {kind} file" if kind != "non-PDF"
+                else "the document reader reads PDF, Word (.docx), workbook (.xlsx), schema (.xsd) and Markdown (.md) "
+                     "files; mode 'convert' gives this one to a converter"))
     if doc is not None:
         # The tables as read: corrections and flags count them so, a table a correction removed included.
         index = {id(table): k for k, table in enumerate(doc.tables())}
