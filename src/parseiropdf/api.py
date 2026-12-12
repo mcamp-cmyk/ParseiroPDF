@@ -16,9 +16,10 @@ import re
 import sys
 from pathlib import Path
 
+from .docmodel.markdown import read_markdown
 from .docmodel.model import Cell, Document, Heading, Paragraph, Run, Table
 from .docmodel.render import render_markdown
-from .ingestion.convert import ConversionError, content_hash, read_structured
+from .ingestion.convert import ConversionError, content_hash, read_structured, to_markdown
 from .pdf.bands import PageLayout
 from .pdf.body_table import LAYERS, read_body_tables
 from .pdf.document import Box, PdfDocument, PdfUnreadable, baseline_rows, read_pdf
@@ -27,7 +28,7 @@ from .pdf.reading import Layer
 # Version of the JSON form, bumped when a key is removed or changes its meaning.
 FORMAT_VERSION = 1
 
-MODES = ("auto", "document", "tables")
+MODES = ("auto", "document", "tables", "convert")
 FORMATS = ("md", "json")
 _NO_LIMIT = sys.maxsize
 
@@ -88,6 +89,8 @@ def _read(path, mode: str, pages, header_mm: float | None, footer_mm: float | No
         raise ConversionError(f"{path.name}: mode 'tables' reads PDFs; use 'document' for a Word file")
     layout = None if header_mm is None and footer_mm is None else PageLayout(header_mm, footer_mm)
 
+    if mode == "convert":
+        return _converted_result(path, wanted)
     doc = None
     if mode in ("auto", "document"):
         doc = read_structured(path, shading=shading)
@@ -97,7 +100,19 @@ def _read(path, mode: str, pages, header_mm: float | None, footer_mm: float | No
                 "mode 'tables' reads the page")
     if doc is not None:
         return _document_result(doc, path.name, wanted)
-    return _tables_result(path, wanted, layout)
+    if word_file:
+        return _converted_result(path, wanted)
+    try:
+        return _tables_result(path, wanted, layout)
+    except ConversionError as unread:
+        if mode != "auto":
+            raise
+        # Neither reader reads the file: the converters may. If they cannot either, the page reader's reason
+        # is the one to give.
+        try:
+            return _converted_result(path, wanted)
+        except ConversionError:
+            raise unread from None
 
 
 def convert(path, to: str = "md", mode: str = "auto", pages=None, *, header_mm: float | None = None,
@@ -164,6 +179,20 @@ def _document_result(doc: Document, source: str, wanted: list[int] | None) -> tu
     result = {"version": FORMAT_VERSION, "source": source, "sha256": doc.sha256, "mode": "document",
               "reader": doc.reader, "pages": pages}
     return result, render_markdown(shown)
+
+
+# -- the converters ---------------------------------------------------------------------------------------------------
+
+def _converted_result(path: Path, wanted: list[int] | None) -> tuple[dict, str]:
+    """The file read by a converter: its Markdown as the converter wrote it, and that Markdown read back into
+    blocks for the JSON."""
+    if wanted is not None:
+        raise ConversionError(f"{path.name}: the converters do not say where a page ends, so pages cannot be chosen")
+    markdown, backend = to_markdown(path)
+    doc = read_markdown(markdown, source=path.name, reader=backend, sha256=content_hash(path))
+    result, _ = _document_result(doc, path.name, None)
+    result["mode"] = "convert"
+    return result, markdown
 
 
 # -- the page reader ---------------------------------------------------------------------------------------------------

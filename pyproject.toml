@@ -22,6 +22,8 @@ dependencies = [
     "pdfminer.six>=20231228",
     "pypdfium2>=5.0",
     "lxml>=5.0",
+    "pdf-inspector>=0.2.6,<0.3",
+    "markitdown[docx]>=0.1.8,<0.2",
 ]
 
 [project.optional-dependencies]

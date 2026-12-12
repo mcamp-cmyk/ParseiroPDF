@@ -17,7 +17,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--to", choices=FORMATS, help="md or json (default: json for an -o ending in .json, else md)")
     parser.add_argument("--mode", choices=MODES, default="auto",
                         help="document: headings, paragraphs and tagged or ruled tables; tables: each page's text "
-                             "lines and body tables; auto: document when it can read the file, else tables")
+                             "lines and body tables; convert: pdf-inspector or markitdown's Markdown; auto: "
+                             "document when it can read the file, else tables (a PDF), else convert")
     parser.add_argument("--pages", help="pages to read, such as 1-3,7 (default: all)")
     parser.add_argument("--header-mm", type=float, metavar="MM",
                         help="tables mode: the page body starts this far from the top when no header line is drawn "
